@@ -1,18 +1,443 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kits de presente · Blooming Club</title>
-<meta name="robots" content="noindex">
-<!-- kits.bloomingclub.com.br leva à loja de kits, que fica no App Gestão (cafes.bloomingclub.com.br/kit/).
-     Mantém o que vier depois do endereço (?utm=... e #...). Quando a loja ganhar repositório próprio, este arquivo sai. -->
-<link rel="canonical" href="https://cafes.bloomingclub.com.br/kit/">
-<meta http-equiv="refresh" content="0; url=https://cafes.bloomingclub.com.br/kit/">
-<script>location.replace('https://cafes.bloomingclub.com.br/kit/' + location.search + location.hash);</script>
-<style>body{margin:0;font:16px/1.5 Helvetica,Arial,sans-serif;background:#fff;color:#1D1D1B;display:grid;place-items:center;min-height:100vh;text-align:center}a{color:#C97A4E}</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kits de presente · Blooming Club</title>
+  <meta name="robots" content="noindex, nofollow">
+  <!-- Em construção (Adriano, 2/12): senha simples na entrada. Não é segurança de verdade (o código é público);
+       só evita que alguém caia na loja antes da hora. Para abrir ao público: apagar este bloco e o de "Entrada" no fim do body
+       e pôr KITS_EM_CONSTRUCAO = false no config.js. -->
+  <style>html.trava body > *:not(#entrada){display:none!important}
+  #entrada{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#fff;font-family:Questrial,Helvetica,Arial,sans-serif;color:#1D1D1B;padding:24px}
+  #entrada form{width:100%;max-width:320px;text-align:center}
+  #entrada img{width:180px;margin:0 auto 22px;display:block}
+  #entrada p{margin:0 0 16px;font-size:15px;color:#5f5a55}
+  #entrada input{width:100%;height:48px;border:1px solid #d8d2cc;border-radius:999px;padding:0 18px;font:inherit;font-size:16px;text-align:center}
+  #entrada button{margin-top:10px;width:100%;height:48px;border:0;border-radius:999px;background:#C97A4E;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+  #entrada .erro{color:#A23E35;font-size:13px;min-height:18px;margin:8px 0 0}</style>
+  <script>try{if(localStorage.getItem('kits_entrada')!=='ok')document.documentElement.classList.add('trava')}catch(e){document.documentElement.classList.add('trava')}</script>
+  <meta name="description" content="Kits de presente com cafés especiais de microlote: escolha um kit pronto ou monte o seu, com cartão sem custo e entrega agendada em Erechim.">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kits de presente · Blooming Club">
+  <meta property="og:description" content="Box, cafés de microlote, xícaras e acessórios. Escolha um kit pronto ou monte o seu.">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="preload" href="fontes/questrial-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="kit.css">
 </head>
-<body>
-<p>Abrindo a loja de kits da Blooming…<br><a href="https://cafes.bloomingclub.com.br/kit/">Toque aqui se não abrir</a></p>
+<body data-modo="vitrine">
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+  <!-- ============ VITRINE (loja) ============ -->
+  <div class="faixa faixa-topo" aria-hidden="true"><div class="faixa-corre">
+    <span>Entrega agendada em Erechim</span><span>Cartão com a sua mensagem sem custo</span><span>Cafés especiais acima de 85 pontos</span><span>Monte o seu kit</span>
+    <span>Entrega agendada em Erechim</span><span>Cartão com a sua mensagem sem custo</span><span>Cafés especiais acima de 85 pontos</span><span>Monte o seu kit</span>
+  </div></div>
+
+  <header class="topo topo-vitrine">
+    <div class="topo-linha">
+      <a class="logo-link" href="#" data-ir-vitrine aria-label="Blooming Club, início"><img class="logo" src="./marca/logo-blooming-horizontal-branco.png" alt="Blooming Club" width="160" height="41"></a>
+      <div class="topo-icones">
+        <a class="icone" data-whats="simples" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Z"/><path fill="currentColor" d="M15.9 14.1c-.2-.1-1.3-.7-1.5-.7-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6 6 0 0 1-2.9-2.6c-.2-.4.2-.4.6-1.2.1-.2 0-.3 0-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.4a.8.8 0 0 0-.6.3 2.5 2.5 0 0 0-.8 1.9 4.4 4.4 0 0 0 .9 2.3 10 10 0 0 0 3.9 3.4c1.4.6 2 .7 2.7.6a2.3 2.3 0 0 0 1.5-1.1 1.8 1.8 0 0 0 .1-1.1c0-.1-.2-.2-.4-.3Z"/></svg>
+        </a>
+        <button type="button" class="icone icone-sacola" data-montar aria-label="Seu kit">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M5 8h14l-1 12.5H6Z"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
+          <span class="sacola-n" data-n-kit hidden></span>
+        </button>
+        <button type="button" class="icone icone-menu" id="abrirMenu" aria-expanded="false" aria-controls="menu" aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="menu" id="menu" aria-label="Seções">
+      <a href="#kits">Kits prontos</a>
+      <a href="#montar" data-montar>Monte seu kit</a>
+      <a href="#como">Como funciona</a>
+      <a href="#entrega">Entrega</a>
+      <a href="#empresas">Empresas</a>
+      <a href="#duvidas">Dúvidas</a>
+    </nav>
+  </header>
+
+  <main id="conteudo" class="vitrine">
+    <section class="capa">
+      <div class="vaga capa-vaga" data-vaga="capa"></div>
+      <div class="capa-texto">
+        <h1>Presente bom <br>tem cheiro de café.</h1>
+        <p>Kits com cafés especiais, xícaras e acessórios. A gente monta, coloca o seu cartão e entrega.</p>
+        <div class="capa-botoes">
+          <a class="pilula pilula-clara" href="#kits">Ver kits prontos</a>
+          <button type="button" class="pilula pilula-vazada" data-montar>Monte seu kit</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="kits" aria-labelledby="tKits">
+      <div class="sec-cab">
+        <h2 id="tKits">Kits prontos</h2>
+        <button type="button" class="ver-todos" data-montar>Monte o seu <span aria-hidden="true">→</span></button>
+      </div>
+      <div id="kitsProntos" class="fileira"><p class="carregando-linha">Carregando os kits…</p></div>
+    </section>
+
+    <section class="sec historia" aria-labelledby="tHistoria">
+      <div class="historia-texto">
+        <h2 id="tHistoria">Blooming Club<br><span>Café especial, do jeito de presentear</span></h2>
+        <p>Os cafés dos kits são os mesmos do Clube Blooming: microlotes de origem única, acima de 85 pontos, do Sul de Minas e da Região Vulcânica, com laudo assinado por Q-Grader.</p>
+        <p>Você escolhe a moagem de cada pacote, as xícaras e os acessórios. A equipe monta e confere cada box em até 2 dias úteis, com o cartão que você escreveu.</p>
+        <button type="button" class="pilula pilula-acento" data-montar>Quero montar meu kit</button>
+      </div>
+      <div class="vaga historia-vaga" data-vaga="historia"></div>
+    </section>
+
+    <div class="faixa faixa-meio" aria-hidden="true"><div class="faixa-corre">
+      <span>Café especial e entrega agendada em Erechim</span><span>Café especial e entrega agendada em Erechim</span><span>Café especial e entrega agendada em Erechim</span><span>Café especial e entrega agendada em Erechim</span>
+    </div></div>
+
+    <section class="sec" aria-labelledby="tCats">
+      <div class="sec-cab">
+        <h2 id="tCats">Por onde começar</h2>
+      </div>
+      <div class="cats-vitrine">
+        <a class="cat-tile" href="#kits"><span class="vaga" data-vaga="catProntos"></span><b>Kits prontos <span aria-hidden="true">→</span></b></a>
+        <button type="button" class="cat-tile" data-montar><span class="vaga" data-vaga="catMonte"></span><b>Monte seu kit <span aria-hidden="true">→</span></b></button>
+        <a class="cat-tile" href="#empresas"><span class="vaga" data-vaga="catEmpresas"></span><b>Para empresas <span aria-hidden="true">→</span></b></a>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="banner">
+        <div class="vaga banner-vaga" data-vaga="banner"></div>
+        <div class="banner-texto">
+          <h2>Kits especiais para quem gosta de café de verdade.</h2>
+          <div class="capa-botoes">
+            <a class="pilula pilula-vazada" href="#kits">Ver kits prontos</a>
+            <button type="button" class="pilula pilula-vazada" data-montar>Monte seu kit</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="como" aria-labelledby="tComo">
+      <div class="sec-cab"><h2 id="tComo">Como funciona</h2></div>
+      <ol class="passos4">
+        <li><span class="passo-n">1</span><b>Escolha ou monte</b><span>Um kit pronto ou a sua combinação, com a moagem de cada café.</span></li>
+        <li><span class="passo-n">2</span><b>Cartão e entrega</b><span>Escreva o cartão e escolha como entregar.</span></li>
+        <li><span class="passo-n">3</span><b>Feche o pedido</b><span id="passoFechar">Pelo WhatsApp, com a mensagem pronta para a equipe.</span></li>
+        <li><span class="passo-n">4</span><b>Montamos e entregamos</b><span>A box fica pronta em até 2 dias úteis.</span></li>
+      </ol>
+    </section>
+
+    <section class="sec" id="entrega" aria-labelledby="tEntrega">
+      <div class="entrega-vitrine">
+        <div class="ev-item">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5.5" y="8.5" width="21" height="15" rx="2"/><path d="m5.5 9 10.5 8 10.5-8"/></svg>
+          <h3>Cartão sem custo</h3><p>Escreva para quem vai receber e assine. O cartão vai dentro da box.</p>
+        </div>
+        <div class="ev-item">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><path d="M16 10v6l4 2.5"/></svg>
+          <h3 id="tEntrega">Pronto em 2 dias úteis</h3><p>A equipe monta e confere cada box depois do pedido.</p>
+        </div>
+        <div class="ev-item">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 27s-8-7.2-8-13.2A8 8 0 0 1 24 13.8C24 19.8 16 27 16 27Z"/><circle cx="16" cy="13.5" r="2.8"/></svg>
+          <h3>Entrega com dia marcado</h3><p>Em Erechim, você agenda o dia e o período. Para outras cidades, transportadora com frete e prazo pelo CEP.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="empresas" aria-labelledby="tEmpresas">
+      <div class="empresas">
+        <div>
+          <h2 id="tEmpresas">Para empresas e datas especiais</h2>
+          <p>Kits iguais para clientes, equipe ou convidados: monte o modelo aqui e fale com a gente. Combinamos a quantidade, os endereços de entrega e o prazo.</p>
+          <p class="empresas-drip">Quer a sua marca no café? Conheça a <a href="https://driplabel.bloomingclub.com.br" target="_blank" rel="noopener">Drip Coffee Label</a>.</p>
+        </div>
+        <a class="pilula pilula-whats" data-whats="empresa" target="_blank" rel="noopener">Falar com a equipe</a>
+      </div>
+    </section>
+
+    <section class="sec" id="duvidas" aria-labelledby="tDuvidas">
+      <div class="sec-cab"><h2 id="tDuvidas">Dúvidas</h2></div>
+      <div class="faq" id="faq"></div>
+    </section>
+
+    <section class="sec insta" aria-labelledby="tInsta">
+      <h2 id="tInsta">Siga no Instagram <a href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">@bloomingclubcafes</a></h2>
+      <div class="fileira insta-fileira" id="insta"></div>
+    </section>
+  </main>
+
+  <!-- ============ MONTAR (tela focada) ============ -->
+  <header class="topo topo-montar">
+    <div class="topo-linha">
+      <button type="button" class="voltar-vitrine" data-ir-vitrine aria-label="Voltar para a loja de kits">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <img class="logo logo-montar" src="./marca/logo-blooming-horizontal-branco.png" alt="Blooming Club" width="140" height="36">
+      <nav class="etapas" aria-label="Etapas do kit">
+        <button type="button" class="etapa" data-ir="1"><span class="etapa-n">1</span><span class="etapa-t">Box</span></button>
+        <button type="button" class="etapa" data-ir="2"><span class="etapa-n">2</span><span class="etapa-t">Cafés</span></button>
+        <button type="button" class="etapa" data-ir="3"><span class="etapa-n">3</span><span class="etapa-t">Acessórios</span></button>
+        <button type="button" class="etapa" data-ir="4"><span class="etapa-n">4</span><span class="etapa-t">Presente</span></button>
+        <button type="button" class="etapa" data-ir="5"><span class="etapa-n">5</span><span class="etapa-t">Fechar</span></button>
+      </nav>
+      <p class="etapa-celular" id="etapaCelular" aria-hidden="true"></p>
+    </div>
+    <div class="progresso" aria-hidden="true"><span id="progresso"></span></div>
+  </header>
+
+  <div class="montar">
+    <div class="montar-principal">
+      <p id="carregando" class="estado-carga" role="status" hidden>Carregando os produtos…</p>
+      <div id="erroCarga" class="estado-carga" hidden>
+        <p>Não foi possível carregar os produtos agora. Tente de novo em instantes ou fale com a gente pelo WhatsApp.</p>
+        <div class="linha-botoes">
+          <button id="tentarDeNovo" class="pilula pilula-acento" type="button">Tentar de novo</button>
+          <a class="pilula pilula-whats" data-whats="simples" target="_blank" rel="noopener">Falar no WhatsApp</a>
+        </div>
+      </div>
+
+      <section class="passo" data-etapa="1" hidden aria-labelledby="t1">
+        <div class="passo-cab">
+          <p class="passo-de">Passo 1 de 5</p>
+          <h1 id="t1">Escolha a box</h1>
+          <p class="sub">Ela dá o estilo do presente. Em “Ver montada”, um exemplo com os itens dentro.</p>
+        </div>
+        <div id="caixas" class="caixas" role="radiogroup" aria-labelledby="t1"></div>
+      </section>
+
+      <section class="passo" data-etapa="2" hidden aria-labelledby="t2">
+        <div class="passo-cab">
+          <p class="passo-de">Passo 2 de 5</p>
+          <h1 id="t2">Escolha os cafés</h1>
+          <p class="sub">Microlotes acima de 85 pontos. Toque no <b>+</b> e escolha a moagem de cada um.</p>
+        </div>
+        <div class="cena-celular" data-cena></div>
+        <div id="metaCafes" class="meta-cafes" hidden></div>
+        <div id="cafes" class="prods"></div>
+      </section>
+
+      <section class="passo" data-etapa="3" hidden aria-labelledby="t3">
+        <div class="passo-cab">
+          <p class="passo-de">Passo 3 de 5 · opcional</p>
+          <h1 id="t3">Xícaras e acessórios</h1>
+          <p class="sub">Complete o presente. Se não quiser nada aqui, é só seguir.</p>
+        </div>
+        <div class="cena-celular" data-cena></div>
+        <nav id="cats" class="cats" aria-label="Categorias"></nav>
+        <div id="extras"></div>
+      </section>
+
+      <section class="passo" data-etapa="4" hidden aria-labelledby="t4">
+        <div class="passo-cab">
+          <p class="passo-de">Passo 4 de 5</p>
+          <h1 id="t4">Cartão e entrega</h1>
+          <p class="sub">O cartão vai dentro da box, sem custo. A montagem leva até 2 dias úteis.</p>
+        </div>
+
+        <div class="bloco-form">
+          <label class="troca">
+            <input type="checkbox" id="cartaoLigado" checked>
+            <span class="troca-trilho" aria-hidden="true"></span>
+            <span class="troca-texto"><b>Incluir cartão com mensagem</b><small>Sem custo</small></span>
+          </label>
+          <div id="cartaoCampos" class="cartao-campos">
+            <div class="cartao-form">
+              <div class="duas">
+                <label class="campo">Para <input id="cartaoPara" maxlength="60" autocomplete="off" placeholder="Nome de quem recebe"></label>
+                <label class="campo">De <input id="cartaoDe" maxlength="60" autocomplete="off" placeholder="Quem envia"></label>
+              </div>
+              <label class="campo">Mensagem
+                <textarea id="cartaoMsg" rows="4" placeholder="Escreva a sua mensagem"></textarea>
+                <small class="contador" id="cartaoConta"></small>
+              </label>
+            </div>
+            <figure class="cartao-previa" aria-label="Prévia do cartão">
+              <div class="cartao-papel">
+                <span class="cartao-para" id="prevPara">Para</span>
+                <p class="cartao-msg" id="prevMsg">A sua mensagem aparece aqui.</p>
+                <span class="cartao-de" id="prevDe">De</span>
+                <img class="cartao-marca" src="./marca/logo-blooming-club.svg" alt="" width="64" height="43">
+              </div>
+              <figcaption>Prévia do cartão</figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="bloco-form">
+          <h2 class="bloco-titulo">Como entregar</h2>
+          <div class="opcoes-entrega" role="radiogroup" aria-label="Como entregar">
+            <label class="opcao">
+              <input type="radio" name="entrega" value="local">
+              <span class="opcao-corpo"><b>Entrega agendada em Erechim (RS)</b><small>Você escolhe o dia e o período. O endereço vai no fechamento.</small></span>
+            </label>
+            <label class="opcao">
+              <input type="radio" name="entrega" value="envio">
+              <span class="opcao-corpo"><b>Envio para outra cidade</b><small>Por transportadora: 2 dias úteis de montagem + o prazo do frete, calculado pelo CEP no fechamento.</small></span>
+            </label>
+          </div>
+          <div id="agenda" class="agenda" hidden>
+            <p class="campo-rotulo" id="rotDia">Dia da entrega</p>
+            <div id="dias" class="dias" role="radiogroup" aria-labelledby="rotDia"></div>
+            <p class="campo-rotulo" id="rotJanela">Período</p>
+            <div id="janelas" class="janelas" role="radiogroup" aria-labelledby="rotJanela"></div>
+            <p class="nota">Dias úteis, a partir do dia seguinte à montagem. Feriado móvel: a equipe confirma.</p>
+          </div>
+          <div id="prazoEnvio" class="agenda" hidden>
+            <label class="campo">Precisa chegar até <span class="opcional">(opcional)</span>
+              <input type="date" id="chegarAte">
+            </label>
+            <p class="nota">A equipe confere se o prazo da transportadora atende a essa data.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="passo" data-etapa="5" hidden aria-labelledby="t5">
+        <div class="passo-cab">
+          <p class="passo-de">Passo 5 de 5</p>
+          <h1 id="t5">Revise e feche o pedido</h1>
+        </div>
+        <div id="revisao" class="revisao"></div>
+
+        <div class="bloco-form bloco-qtd">
+          <span class="campo-rotulo" id="rotuloQtd">Quantos kits iguais a este?</span>
+          <div class="stepper stepper-grande" role="group" aria-labelledby="rotuloQtd">
+            <button type="button" data-qtd="-1" aria-label="Menos um kit">−</button>
+            <input id="qtdKits" inputmode="numeric" value="1" aria-labelledby="rotuloQtd" maxlength="4">
+            <button type="button" data-qtd="1" aria-label="Mais um kit">+</button>
+          </div>
+        </div>
+        <div id="totais" class="totais"></div>
+
+        <div class="fechar-caminhos">
+          <div id="caminhoSite" class="caminho" hidden>
+            <h2 class="bloco-titulo">Comprar no site</h2>
+            <p class="nota">Você vai para o carrinho da Blooming Club, informa o endereço e vê o frete antes de pagar.</p>
+            <button type="button" id="irSite" class="pilula pilula-acento pilula-grande pilula-bloco">Comprar no site</button>
+            <p class="ou"><span>ou</span></p>
+          </div>
+          <form id="formWhats" class="caminho" novalidate>
+            <h2 class="bloco-titulo">Pedir pelo WhatsApp</h2>
+            <p class="nota">A equipe recebe o kit, confirma o frete e a entrega e fecha com você por lá.</p>
+            <div class="duas">
+              <label class="campo">Seu nome <input name="nome" autocomplete="name" maxlength="80" required></label>
+              <label class="campo">Seu WhatsApp <input name="contato" type="tel" inputmode="tel" autocomplete="tel" placeholder="(54) 99999-9999" maxlength="20" required></label>
+            </div>
+            <label class="campo">Observações <span class="opcional">(opcional)</span>
+              <textarea name="obs" rows="2" maxlength="400" placeholder="Endereço, empresa, outra data…"></textarea>
+            </label>
+            <p id="erroForm" class="erro" role="alert"></p>
+            <button id="enviar" class="pilula pilula-whats pilula-grande pilula-bloco" type="submit">Pedir pelo WhatsApp</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="enviado" class="enviado" hidden>
+        <div class="cartao-ok">
+          <div class="selo-ok" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30"><path d="m6.5 12.5 3.6 3.6 7.4-7.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h1>Pedido recebido.</h1>
+          <p>Agora é só mandar a mensagem no WhatsApp: a equipe confirma o frete, a entrega e o pagamento por lá.</p>
+          <a id="abrirWhats" class="pilula pilula-whats pilula-grande pilula-bloco" target="_blank" rel="noopener">Abrir o WhatsApp</a>
+          <button id="montarOutro" class="btn-texto" type="button">Montar outro kit</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Seu kit: ao lado no computador; gaveta que sobe da barra no celular -->
+    <aside id="painel" class="painel" aria-labelledby="tPainel">
+      <div class="painel-cab">
+        <h2 id="tPainel">Seu kit</h2>
+        <button id="recomecar" class="btn-texto pequeno" type="button">Recomeçar</button>
+        <button id="fecharPainel" class="fechar" type="button" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div id="painelConteudo" class="painel-conteudo"></div>
+      <div class="painel-pe">
+        <div id="painelValores" class="painel-valores"></div>
+        <button id="painelAvancar" class="pilula pilula-acento pilula-bloco" type="button">Continuar</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Barra do celular (montar) -->
+  <div id="barra" class="barra" hidden>
+    <div class="barra-dentro">
+      <button id="abrirPainel" class="barra-kit" type="button" aria-controls="painel">
+        <span id="pilha" class="pilha" aria-hidden="true"></span>
+        <span class="barra-texto"><b id="barraTitulo">Seu kit</b><small id="barraSub">Escolha a box</small></span>
+        <svg class="barra-seta" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m7 14 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="barraAvancar" class="pilula pilula-acento" type="button">Próximo</button>
+    </div>
+  </div>
+
+  <!-- Barra do celular (vitrine): aparece depois da primeira tela -->
+  <div id="barraVitrine" class="barra-vitrine" hidden>
+    <button type="button" class="pilula pilula-acento pilula-bloco" data-montar>Monte seu kit</button>
+    <a class="pilula pilula-whats barra-whats" data-whats="simples" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.3 14.8L2.3 21.8l4.9-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.7a8 8 0 0 1-4.1-1.1l-.3-.2-2.9.8.8-2.8-.2-.3A8 8 0 1 1 12 19.9Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8 1c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6a2.5 2.5 0 0 0 1.7-1.2 2 2 0 0 0 .1-1.2c-.1-.1-.3-.2-.5-.3Z"/></svg>
+    </a>
+  </div>
+
+  <!-- Exemplo da box montada -->
+  <dialog id="dlgAmostra" class="amostra" aria-labelledby="amostraNome">
+    <figure>
+      <img id="amostraImg" src="" alt="">
+      <figcaption>
+        <span class="passo-de">Imagem ilustrativa da box montada</span>
+        <b id="amostraNome"></b>
+      </figcaption>
+    </figure>
+    <div class="amostra-botoes">
+      <button type="button" class="pilula pilula-contorno" data-fechar-amostra>Voltar</button>
+      <button type="button" id="amostraEscolher" class="pilula pilula-acento">Escolher esta box</button>
+    </div>
+    <button type="button" class="fechar amostra-fechar" data-fechar-amostra aria-label="Fechar">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </dialog>
+  <div id="fundo" class="fundo" hidden></div>
+  <div id="aviso" class="aviso" role="status" hidden></div>
+
+  <footer class="rodape">
+    <div class="rodape-caixa">
+      <img class="rodape-logo" src="./marca/logo-blooming-club.svg" alt="Blooming Club" width="96" height="64" loading="lazy">
+      <div class="rodape-col">
+        <h3>Central de atendimento</h3>
+        <p><a data-whats="simples" data-whats-numero target="_blank" rel="noopener">WhatsApp (54) 99708-1666</a></p>
+        <p>Segunda a sexta, das 9h às 12h e das 13h às 17h</p>
+      </div>
+      <div class="rodape-col">
+        <h3>Blooming Club</h3>
+        <p><a href="https://www.bloomingclub.com.br" target="_blank" rel="noopener">bloomingclub.com.br</a></p>
+        <p><a href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">@bloomingclubcafes</a></p>
+      </div>
+      <div class="rodape-col">
+        <h3>Drip Coffee Label</h3>
+        <p><a href="https://driplabel.bloomingclub.com.br" target="_blank" rel="noopener">driplabel.bloomingclub.com.br</a></p>
+        <p><a href="https://www.instagram.com/driplabel.cafes" target="_blank" rel="noopener">@driplabel.cafes</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Entrada (em construção) -->
+<div id="entrada" hidden>
+  <form autocomplete="off">
+    <img src="marca/logo-blooming-club.svg" alt="Blooming Club">
+    <p>Página em construção.<br>Digite a senha para entrar.</p>
+    <input type="password" aria-label="Senha" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button type="submit">Entrar</button>
+    <p class="erro" aria-live="polite"></p>
+  </form>
+</div>
+<script>(function(){var h=document.documentElement,e=document.getElementById('entrada');if(!h.classList.contains('trava'))return;e.hidden=false;var f=e.querySelector('form'),i=e.querySelector('input'),m=e.querySelector('.erro');i.focus();f.addEventListener('submit',function(ev){ev.preventDefault();if(i.value.trim().toLowerCase()==='amy'){try{localStorage.setItem('kits_entrada','ok')}catch(x){}h.classList.remove('trava');e.remove();}else{m.textContent='Senha incorreta.';i.select();}});})();</script>
+<script src="./config.js"></script>
+  <script type="module" src="kit.js"></script>
 </body>
 </html>
