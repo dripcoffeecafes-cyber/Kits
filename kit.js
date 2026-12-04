@@ -199,16 +199,17 @@ function stepper(id, q, nome, cls = '') {
 const ICONE_CAMERA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 // foto = número do Banco da Fábrica (F0000): o arquivo tratado é kit/img/F0000.webp
 const caminhoFoto = n => (/^F\d{4}$/.test(n || '') ? `img/${n}.webp` : '');
-function vaga(foto, descricao) {
+// largo = a foto tem também a versão do computador (img/F0000-largo.webp, a partir de 1024 px); a da capa carrega na hora.
+function vaga(foto, descricao, largo) {
   const src = caminhoFoto(foto);
-  return src
-    ? `<img class="vaga-img" src="${src}" alt="${esc(descricao)}" loading="lazy" decoding="async">`
-    : `<span class="vaga-vazia">${ICONE_CAMERA}<span>${esc(descricao)}</span></span>`;
+  if (!src) return `<span class="vaga-vazia">${ICONE_CAMERA}<span>${esc(descricao)}</span></span>`;
+  const img = `<img class="vaga-img" src="${src}" alt="${esc(descricao)}" loading="${largo ? 'eager' : 'lazy'}" decoding="async">`;
+  return largo ? `<picture><source media="(min-width: 1024px)" srcset="img/${foto}-largo.webp">${img}</picture>` : img;
 }
 function renderVagas() {
   $$('[data-vaga]').forEach(el => {
     const v = LOJA.imagens?.[el.dataset.vaga];
-    if (v) el.innerHTML = vaga(v.foto, v.descricao);
+    if (v) el.innerHTML = vaga(v.foto, v.descricao, v.largo);
   });
   $('#insta').innerHTML = (LOJA.imagens?.insta || []).map(v => `<a class="insta-item vaga" href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">${vaga(v.foto, v.descricao)}</a>`).join('');
 }

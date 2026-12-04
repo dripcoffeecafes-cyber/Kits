@@ -101,6 +101,7 @@ body[data-modo="montar"] { padding-bottom: calc(84px + var(--seguro-baixo)); bac
 /* ---------- Espaços de foto (acervo) ---------- */
 .vaga { display: block; position: relative; overflow: hidden; background: var(--vaga); }
 .vaga-img { width: 100%; height: 100%; object-fit: cover; }
+.vaga picture { display: contents; }
 .vaga-vazia {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   padding: 14px; text-align: center; font-size: 13px; line-height: 1.35; color: #8C7F75;
@@ -120,8 +121,9 @@ section[id] { scroll-margin-top: 120px; }
 .ver-todos { border: 0; background: none; padding: 6px 0; font: 700 14px var(--forte); white-space: nowrap; color: var(--tinta); }
 .carregando-linha, .vazio { color: var(--tinta-2); }
 
-.capa { position: relative; margin: 12px 16px 0; border-radius: var(--r); overflow: hidden; min-height: 520px; display: flex; align-items: flex-end; }
+.capa { position: relative; margin: 12px 16px 0; border-radius: var(--r); overflow: hidden; min-height: 640px; display: flex; align-items: flex-end; }
 .capa-vaga { position: absolute; inset: 0; }
+.capa-vaga .vaga-img { object-position: center top; }
 .capa::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 16, 13, 0) 35%, rgba(20, 16, 13, .62) 100%); pointer-events: none; }
 .capa-texto { position: relative; z-index: 1; padding: 28px 22px; color: #fff; max-width: 620px; }
 .capa h1 { font: 700 clamp(36px, 9vw, 64px)/1.04 var(--forte); letter-spacing: -0.02em; }
@@ -480,6 +482,7 @@ dialog.amostra::backdrop { background: rgba(40, 40, 40, .55); }
   .menu a { padding: 2px 0; border: 0; font-size: 15px; }
   .menu a:hover { color: var(--acento-escuro); }
   .capa { margin: 16px auto 0; max-width: calc(var(--largura) - 48px); min-height: 460px; }
+  .capa-vaga .vaga-img { object-position: right center; }
   .capa-texto { padding: 44px 48px; }
   .sec { padding: 56px 24px; }
   .fileira { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; gap: 24px 18px; }

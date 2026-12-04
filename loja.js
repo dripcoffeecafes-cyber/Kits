@@ -10,15 +10,20 @@ export const LOJA = {
   // Fotos da vitrine pelo número do Banco da Fábrica (F0000, criativos/03): a foto tratada fica em kit/img/F0000.webp.
   // Vazio = espaço reservado com a descrição da foto. As fotos dos produtos na montagem vêm do catálogo (aba Produtos).
   imagens: {
-    capa: { foto: '', descricao: 'Capa: box aberta com cafés, xícara e cartão, luz natural (horizontal no computador, vertical no celular)' },
+    // Fotos de 04/12 (F0611 a F0628, kits de Natal montados no Canva): só na vitrine, nunca nos kits prontos, porque os itens não batem com eles (Adriano, 04/12).
+    // Capa: F0612.webp é a versão do celular (foto em cima, fundo estendido embaixo para o texto) e F0612-largo.webp a do computador (foto à direita).
+    capa: { foto: 'F0612', largo: true, descricao: 'Box preta aberta com café Colheita Dourada, prensa francesa e duas xícaras Blooming' },
     historia: { foto: '', descricao: 'Equipe montando uma box na bancada' },
-    catProntos: { foto: '', descricao: 'Kit pronto fechado, com o cartão por cima' },
-    catMonte: { foto: '', descricao: 'Itens soltos na mesa: pacotes, xícaras e acessórios' },
-    catEmpresas: { foto: '', descricao: 'Vários kits iguais lado a lado' },
-    banner: { foto: '', descricao: 'Mãos entregando o kit de presente' },
+    catProntos: { foto: 'F0625', descricao: 'Kit fechado em caixa kraft com laço preto e branco' },
+    catMonte: { foto: 'F0621', descricao: 'Box branca aberta com café Orvalho Noturno, moedor manual, coador de vidro e xícara' },
+    catEmpresas: { foto: 'F0627', descricao: 'Caixa branca fechada com fita de cetim' },
+    banner: { foto: 'F0626', descricao: 'Caixa de presente estampada com laço' },
     insta: [
-      { foto: '', descricao: 'Post do Instagram 1' }, { foto: '', descricao: 'Post do Instagram 2' }, { foto: '', descricao: 'Post do Instagram 3' },
-      { foto: '', descricao: 'Post do Instagram 4' }, { foto: '', descricao: 'Post do Instagram 5' },
+      { foto: 'F0615', descricao: 'Kit com café Orvalho Noturno, Drip Coffee e duas canecas' },
+      { foto: 'F0619', descricao: 'Kit com moedor manual, coador de vidro e café Colheita Dourada' },
+      { foto: 'F0623', descricao: 'Kit kraft com café, Drip Coffee e prensa francesa' },
+      { foto: 'F0628', descricao: 'Kit embrulhado em celofane com laço, ao lado da árvore de Natal' },
+      { foto: 'F0613', descricao: 'Kit com prensa francesa e xícaras à luz de velas' },
     ],
   },
 
