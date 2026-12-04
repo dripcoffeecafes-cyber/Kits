@@ -82,6 +82,7 @@ export const LOJA = {
     '6da073dd-8fcf-4e89-8641-393232b5cb9c': { cm: 26, prop: 0.629 }, // Caixa Igreja
     '5121e0dd-3e78-44e9-aa69-136985c6d7e7': { cm: 17, prop: 1.568 }, // Caixa Sedex Viva
     '5750632e-01bb-4790-9abf-7dd4b928222e': { cm: 18, prop: 1.454 }, // Caixa Sedex Blooming Grande
+    // Xícara comestível (F0644, 04/12): recorte pronto em img/recortes/xicara-comestivel.webp; ao cadastrar no app, renomear o arquivo para o ID do catálogo e ligar aqui com { cm: 6, prop: 1.16 }.
   },
 
   // Moagens: os mesmos nomes do clube (clube/01). Drip Coffee já vem moído e não pede moagem.
