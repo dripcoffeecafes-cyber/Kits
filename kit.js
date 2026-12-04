@@ -223,6 +223,14 @@ function resolverKit(k) {
   const ls = itens.map(i => ({ preco: Number(i.p.preco) || 0, qtd: i.q, categoria: categoriaDe(i.p.categoria) }));
   return { ...k, cx, itens, valor: precoDoKit(ls, cx.preco) };
 }
+// Kit pronto: a foto do kit, se tiver; sem foto, a imagem montada na hora com os recortes dos itens (Adriano, 04/12).
+function fotoKitPronto(k) {
+  if (caminhoFoto(k.foto)) return vaga(k.foto, `Foto do ${k.nome} montado`);
+  const rec = LOJA.recortes || {};
+  const t = { cx: k.cx, ls: k.itens.map(i => ({ id: i.p.id, nome: i.p.nome, qtd: i.q })) };
+  if (rec[k.cx.id] || t.ls.some(l => rec[l.id])) return cenaKit(t, 'cena-kp', 3 / 4);
+  return vaga('', `Foto do ${k.nome} montado`);
+}
 function renderKitsProntos() {
   const el = $('#kitsProntos');
   const kits = LOJA.kitsProntos.map(resolverKit).filter(Boolean);
@@ -233,7 +241,7 @@ function renderKitsProntos() {
   el.innerHTML = kits.map(k => `
     <article class="kp">
       <button type="button" class="kp-foto" data-kit="${esc(k.id)}" data-kit-passo="4" aria-label="Escolher o ${esc(k.nome)}">
-        ${vaga(k.foto, `Foto do ${k.nome} montado`)}
+        ${fotoKitPronto(k)}
         <span class="kp-mais" aria-hidden="true">+</span>
       </button>
       <h3>${esc(k.nome)}</h3>
@@ -289,7 +297,8 @@ function renderFaq() {
 // Os recortes dos itens ficam de pé numa bancada, no tamanho real de cada um (cm), os mais altos no meio e atrás.
 // A box (se tiver recorte) fica de pé atrás de tudo. Até 3 unidades de cada item aparecem na imagem.
 const PROP_CENA = 16 / 9;
-function cenaKit(t, classe = '') {
+// prop = largura ÷ altura da cena (16:9 na montagem; 3:4 no cartão do kit pronto).
+function cenaKit(t, classe = '', prop = PROP_CENA) {
   const rec = LOJA.recortes || {};
   const src = id => `img/recortes/${id}.webp`;
   const itens = [];
@@ -310,7 +319,8 @@ function cenaKit(t, classe = '') {
   itens.forEach((x, n) => (n % 2 ? fila.unshift(x) : fila.push(x)));
   const maxCm = Math.max(22, ...itens.map(x => x.cm), rb ? Number(rb.cm) || 0 : 0);
   let k = 0.74 / maxCm;                       // fração da altura da cena por cm
-  const larg = x => x.cm * k * x.prop / PROP_CENA; // fração da largura da cena
+  if (rb) k = Math.min(k, 0.94 / ((Number(rb.cm) || 20) * (Number(rb.prop) || 1) / prop)); // a box cabe na largura
+  const larg = x => x.cm * k * x.prop / prop; // fração da largura da cena
   const sobrepor = 0.16;
   const total = () => fila.reduce((s, x, n) => s + larg(x) * (n ? 1 - sobrepor : 1), 0);
   if (total() > 0.92) k *= 0.92 / total();
@@ -324,7 +334,7 @@ function cenaKit(t, classe = '') {
   });
   let caixa = '';
   if (rb) {
-    const w = (Number(rb.cm) || 20) * (0.74 / maxCm) * (Number(rb.prop) || 1) / PROP_CENA;
+    const w = (Number(rb.cm) || 20) * k * (Number(rb.prop) || 1) / prop;
     caixa = `<img class="cena-box" src="${src(t.cx.id)}" alt="" style="left:${((1 - w) / 2 * 100).toFixed(2)}%;width:${(w * 100).toFixed(2)}%;bottom:16%" loading="lazy" decoding="async">`;
   }
   const nota = semFoto ? `<span class="cena-nota">+ ${semFoto} ${semFoto === 1 ? 'item' : 'itens'} sem imagem</span>` : '';

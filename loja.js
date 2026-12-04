@@ -67,7 +67,22 @@ export const LOJA = {
   // Imagem do kit montado na hora (Adriano, 29/11): recortes (fotos sem fundo) dos produtos, pelo ID do catálogo.
   // Arquivo: kit/img/recortes/<id>.webp. cm = altura real do produto como aparece no recorte; prop = largura ÷ altura do recorte.
   // Produto sem recorte fica fora da imagem (continua na lista do kit). A box, com recorte, fica de pé atrás dos itens.
-  recortes: {},
+  // Recortes de 04/12 (fotos de 24 e 25/10 da Entrada, fundo tirado com rembg, tratamento da skill foto-estudio). cm estimado pela foto: trocar pela medida real.
+  recortes: {
+    '6f65a543-6ff1-4433-a1d2-01bc7a55a921': { cm: 10.5, prop: 1.08 }, // Xícara de cerâmica grande
+    'ccf753ce-7f49-45c4-900a-6e43ff607ef3': { cm: 8, prop: 1.025 }, // Xícara artesanal Blooming
+    '38658e4b-8e41-4ff8-88ee-7a779e388058': { cm: 9, prop: 1.044 }, // Xícara pequena
+    '43b99159-8be1-4469-89d7-52c52bcdd04a': { cm: 23, prop: 0.689 }, // Coador V60 DaysBrasil
+    '740272cf-ae5a-4d4f-af69-b5547b984675': { cm: 21, prop: 0.638 }, // Prensa Francesa
+    'e8dfc94c-0644-427f-ace0-8ffadd33c66f': { cm: 19, prop: 1.04 }, // Moedor Profissional Manual Icoffee M3
+    'dfe976c8-321a-470b-a849-42fb6e2235c9': { cm: 19, prop: 0.96 }, // Moedor Profissional Manual Personalizado
+    '785f766c-0886-480d-a340-18c484a6a745': { cm: 7, prop: 2.671 }, // Presca | Medida Certa
+    '737bb96f-592a-4fdd-8863-e7f096e744b5': { cm: 16, prop: 1.554 }, // Caixa Premium Branca
+    'ad726fe6-875b-4478-9bf5-03ef8333cef9': { cm: 19, prop: 1.404 }, // Caixa Kraft Quadrada
+    '6da073dd-8fcf-4e89-8641-393232b5cb9c': { cm: 26, prop: 0.629 }, // Caixa Igreja
+    '5121e0dd-3e78-44e9-aa69-136985c6d7e7': { cm: 17, prop: 1.568 }, // Caixa Sedex Viva
+    '5750632e-01bb-4790-9abf-7dd4b928222e': { cm: 18, prop: 1.454 }, // Caixa Sedex Blooming Grande
+  },
 
   // Moagens: os mesmos nomes do clube (clube/01). Drip Coffee já vem moído e não pede moagem.
   moagens: [
