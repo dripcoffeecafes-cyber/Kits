@@ -143,7 +143,8 @@ section[id] { scroll-margin-top: 120px; }
 .kp-preco small { font: 400 12px var(--texto); color: var(--tinta-2); }
 .kp-texto { display: none; margin: 8px 0 0; font-size: 14px; color: var(--tinta-2); }
 .kp-itens { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; color: var(--tinta-2); line-height: 1.45; }
-.kp-comprar { display: none; margin-top: auto; }
+.kp-botoes { display: grid; gap: 8px; margin-top: auto; padding-top: 12px; }
+.kp-botoes .pilula { min-height: 40px; padding: 0 12px; font-size: 13.5px; }
 .kp-trocar { margin: 8px 0 0; font-size: 12.5px; color: var(--acento-escuro); }
 
 /* História */
@@ -423,7 +424,7 @@ body[data-etapa="enviado"] .barra { display: none; }
   .fileira { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; gap: 24px 18px; }
   .kp-mais { display: none; }
   .kp-texto { display: block; }
-  .kp-comprar { display: inline-flex; margin-top: auto; }
+  .kp-botoes .pilula { min-height: 46px; font-size: 15px; }
   .kp-itens, .kp-trocar { margin-bottom: 14px; }
   .kp-itens:has(+ .kp-trocar) { margin-bottom: 0; }
   .historia { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }

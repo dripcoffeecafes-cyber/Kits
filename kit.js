@@ -167,7 +167,10 @@ function renderKits() {
       <p class="kp-texto">${esc(k.texto)}</p>
       <ul class="kp-itens">${k.itens.map(i => `<li>${i.qtd}× ${esc(i.nome)}</li>`).join('')}</ul>
       ${personalizavel(k) ? '<p class="kp-trocar">Dá para tirar ou acrescentar itens</p>' : ''}
-      <a class="pilula pilula-acento pilula-bloco kp-comprar" href="#kit/${esc(k.id)}">Escolher este kit</a>
+      <div class="kp-botoes">
+        <a class="pilula pilula-acento pilula-bloco" href="${enderecoKit(k.id, 2)}" data-direto="${esc(k.id)}">Comprar este kit</a>
+        ${personalizavel(k) || k.itens.some(i => i.moagem) ? `<a class="pilula pilula-contorno pilula-bloco" href="#kit/${esc(k.id)}">Personalizar</a>` : ''}
+      </div>
     </article>`).join('');
 }
 
@@ -504,6 +507,13 @@ document.addEventListener('click', e => {
   if (item) { mudarEscolha('item', item.dataset.item, Number(item.dataset.delta)); return; }
   const extra = e.target.closest('#kitPagina [data-extra]');
   if (extra) { mudarEscolha('extra', extra.dataset.extra, Number(extra.dataset.delta)); return; }
+  // "Comprar este kit": o kit como foi cadastrado, direto para o cartão e a entrega (a moagem fica a sugerida, e a revisão mostra)
+  const direto = e.target.closest('[data-direto]');
+  if (direto) {
+    s.kitId = direto.dataset.direto; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
+    guardarRascunho();
+    return;   // o link segue para #kit/<id>/2
+  }
   // âncoras da vitrine: rolagem descontando o topo fixo
   const ancora = e.target.closest('.vitrine a[href^="#"], .menu a[href^="#"], .barra-vitrine a[href^="#"]');
   if (ancora && !ancora.getAttribute('href').startsWith('#kit/') && ancora.getAttribute('href').length > 1) {
