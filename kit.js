@@ -156,22 +156,23 @@ function renderKits() {
       : '<p class="vazio">Os kits estão sendo preparados. Fale com a gente pelo WhatsApp para montar o seu presente.</p>';
     return;
   }
-  el.innerHTML = s.kits.map(k => `
+  const lapis = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8"/></svg>';
+  el.innerHTML = s.kits.map(k => {
+    const muda = personalizavel(k) || k.itens.some(i => i.moagem);
+    return `
     <article class="kp">
       <a class="kp-foto" href="#kit/${esc(k.id)}" aria-label="Ver o ${esc(k.nome)}">
         <img class="vaga-img" src="${esc(k.foto.url)}" alt="${esc(k.nome)}" width="${k.foto.largura || 3}" height="${k.foto.altura || 4}" loading="lazy" decoding="async">
-        <span class="kp-mais" aria-hidden="true">+</span>
+        ${personalizavel(k) ? '<span class="kp-selo">Personalizável</span>' : ''}
+        <span class="kp-sobre"><h3>${esc(k.nome)}</h3><span class="kp-preco">${dinheiro(k.preco)}</span></span>
       </a>
-      <h3>${esc(k.nome)}</h3>
-      <p class="kp-preco">${dinheiro(k.preco)}</p>
-      <p class="kp-texto">${esc(k.texto)}</p>
-      <ul class="kp-itens">${k.itens.map(i => `<li>${i.qtd}× ${esc(i.nome)}</li>`).join('')}</ul>
-      ${personalizavel(k) ? '<p class="kp-trocar">Dá para tirar ou acrescentar itens</p>' : ''}
+      <p class="kp-itens">${k.itens.map(i => `${i.qtd}× ${esc(i.nome)}`).join(' · ')}</p>
       <div class="kp-botoes">
-        <a class="pilula pilula-acento pilula-bloco" href="${enderecoKit(k.id, 2)}" data-direto="${esc(k.id)}">Comprar este kit</a>
-        ${personalizavel(k) || k.itens.some(i => i.moagem) ? `<a class="pilula pilula-contorno pilula-bloco" href="#kit/${esc(k.id)}">Personalizar</a>` : ''}
+        <a class="pilula pilula-acento" href="${enderecoKit(k.id, 2)}" data-direto="${esc(k.id)}">Comprar</a>
+        ${muda ? `<a class="pilula pilula-contorno kp-personalizar" href="#kit/${esc(k.id)}" aria-label="Personalizar o ${esc(k.nome)}">${lapis}<span>Personalizar</span></a>` : ''}
       </div>
-    </article>`).join('');
+    </article>`;
+  }).join('');
 }
 
 function renderFaq() {
