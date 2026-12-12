@@ -5,15 +5,16 @@ Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais 
 ## Como funciona
 - **Kits prontos**: cada kit tem a foto principal e o preço que o Adriano define. O cliente escolhe o kit, pode retirar ou incluir só o que o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp.
 - **Preço**: preço do kit, menos o preço avulso de cada item retirado, mais o preço avulso de cada item incluído. A conta está em `regras.js`, um arquivo só para a loja e para o servidor.
-- **Painel dos kits** (https://kits.cafes-a81.workers.dev/painel/): onde a equipe cadastra kits, produtos, fotos e preços e vê os pedidos. Sem senha: cada aparelho pede acesso uma vez e alguém já liberado aprova pelo código, em Ajustes. O primeiro aparelho, ou quando nenhum liberado está à mão, é liberado pelo Claude direto no banco, com o código que o Adriano manda no chat.
+- **Painel dos kits** (https://kits.cafes-a81.workers.dev/painel/): onde a equipe cadastra kits, produtos, fotos e preços, troca as fotos da vitrine (aba Site) e vê os pedidos. Sem senha: cada aparelho pede acesso uma vez e alguém já liberado aprova pelo código, em Ajustes. O primeiro aparelho, ou quando nenhum liberado está à mão, é liberado pelo Claude direto no banco, com o código que o Adriano manda no chat.
 
 ## O que tem aqui
 | Onde | O quê |
 |---|---|
 | `index.html`, `kit.css`, `kit.js` | A loja (vitrine + página do kit + cartão e entrega + fechamento). Publicada pelo GitHub Pages a cada commit no `main`. |
-| `loja.js` | Configuração da loja: endereço do servidor, WhatsApp, prazo de montagem, janelas de entrega, fotos da vitrine. |
+| `loja.js` | Configuração da loja: endereço do servidor, WhatsApp, prazo de montagem, janelas de entrega. |
+| `fotos-site.js` | Os lugares de foto da vitrine (capa, blocos, faixa, Instagram): onde ficam, tamanho e proporção certos e a foto padrão. Usado pela loja, pelo servidor e pela aba Site do painel, onde a equipe troca as fotos. |
 | `regras.js` | Regra de preço e moagens. Usado pela loja e pelo servidor. |
-| `img/` | Fotos da vitrine (`F0000.webp`, do Banco da Fábrica) e fotos de produto sem fundo (`recortes/`). As fotos dos kits não ficam aqui: sobem pelo painel. |
+| `img/` | Fotos padrão da vitrine (`F0000.webp`, do Banco da Fábrica) e fotos de produto sem fundo (`recortes/`). As fotos dos kits e as fotos da vitrine trocadas pela equipe não ficam aqui: sobem pelo painel. |
 | `servidor/` | Servidor no Cloudflare (Worker `kits` + banco D1 `kits`): `src/index.js` (catálogo, fotos, pedidos, painel), `publico/painel/` (telas do painel), `migracoes/` (estrutura do banco), `teste/` (conferências da regra de preço, do servidor e das telas). Publicado pelo Workers Builds do Cloudflare, que lê o `main` (veja "Mexer e voltar atrás"). |
 
 ## Aberta ao público (12/12/2026)

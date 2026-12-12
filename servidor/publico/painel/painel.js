@@ -132,13 +132,13 @@ async function carregar() {
   renderTudo();
 }
 function renderTudo() {
-  renderKits(); renderProdutos(); renderPedidos(); renderAjustes();
+  renderKits(); renderProdutos(); renderPedidos(); renderSite(); renderAjustes();
   const novos = E.dados.pedidos.filter(p => p.situacao === 'novo' && !p.teste).length;
   $('#nPedidos').hidden = !novos; $('#nPedidos').textContent = novos;
   const pend = E.dados.aparelhos.filter(a => a.situacao === 'pendente').length;
   $('#nAparelhos').hidden = !pend; $('#nAparelhos').textContent = pend;
 }
-const TITULOS = { kits: 'Kits', produtos: 'Produtos', pedidos: 'Pedidos', ajustes: 'Ajustes' };
+const TITULOS = { kits: 'Kits', produtos: 'Produtos', pedidos: 'Pedidos', site: 'Fotos do site', ajustes: 'Ajustes' };
 function irPara(aba) {
   E.aba = aba;
   $('#titulo').textContent = TITULOS[aba];
@@ -520,6 +520,59 @@ $('#arquivoFoto').addEventListener('change', async e => {
     falhou(err instanceof SemAcesso || err.message ? err : new Error('Não foi possível abrir essa foto.'));
   }
   pedido.moldura.classList.remove('enviando');
+});
+
+// ---------------- Fotos do site ----------------
+// Cada lugar da vitrine: onde fica, a foto de agora, o tamanho e a proporção certos, trocar ou voltar à padrão.
+const mdc = (a, b) => (b ? mdc(b, a % b) : a);
+function proporcaoDe(l, a) {
+  if (!l || !a) return '';
+  const d = mdc(l, a), x = l / d, y = a / d;
+  return x <= 20 && y <= 20 ? `${x}:${y}` : (l / a).toFixed(2).replace('.', ',') + ':1';
+}
+function avisoProporcao(lugar, l, a) {
+  if (!l || !a) return '';
+  const certa = lugar.largura / lugar.altura, tem = l / a;
+  if (Math.abs(tem - certa) / certa < 0.06) return '<p class="site-ok">Proporção certa para este lugar.</p>';
+  return `<p class="site-alerta">Esta foto é ${proporcaoDe(l, a)}, e o lugar pede ${esc(lugar.proporcao)}: as bordas ${tem > certa ? 'dos lados' : 'de cima e de baixo'} ficam cortadas.</p>`;
+}
+function renderSite() {
+  const { lugares, site } = E.dados;
+  $('#abaSite').innerHTML = `
+    <p class="muted">As fotos da página da loja, fora as dos kits. Toque em <b>Trocar foto</b> e escolha a foto do celular: o painel ajusta o tamanho antes de enviar e a loja mostra a nova em até 1 minuto.</p>
+    <ul class="site-lista">${lugares.map(l => {
+      const troca = site[l.id], url = troca?.url || l.padrao;
+      return `
+      <li class="site-item" data-lugar="${esc(l.id)}">
+        <div class="site-foto" data-proporcao="${l.largura} / ${l.altura}">${url ? `<img src="${esc(url)}" alt="" loading="lazy">` : '<span>Sem foto</span>'}</div>
+        <div class="site-info">
+          <h3>${esc(l.nome)}</h3>
+          <p class="site-onde">${esc(l.onde)}</p>
+          <p class="site-medida"><b>${l.largura} × ${l.altura} px</b> · ${esc(l.proporcao)}</p>
+          <p class="site-dica">${esc(l.dica)}</p>
+          ${troca ? `<p class="site-agora">Foto trocada ${quando(troca.em)}${troca.por ? ` por ${esc(troca.por)}` : ''} · ${troca.largura} × ${troca.altura} px</p>${avisoProporcao(l, troca.largura, troca.altura)}`
+            : `<p class="site-agora">${url ? 'Foto padrão do site' : 'Ainda sem foto: o site mostra um espaço reservado'}</p>`}
+          <div class="botoes-linha">
+            <button type="button" class="btn btn-p btn-cheio" data-acao="trocar">Trocar foto</button>
+            ${troca ? '<button type="button" class="btn btn-p" data-acao="padrao">Voltar à padrão</button>' : ''}
+          </div>
+        </div>
+      </li>`;
+    }).join('')}</ul>`;  // a moldura tem a proporção do lugar (pela CSSOM: o painel não aceita estilo escrito no HTML)
+  $$('#abaSite [data-proporcao]').forEach(el => { el.style.aspectRatio = el.dataset.proporcao; });
+}
+$('#abaSite').addEventListener('click', async e => {
+  const alvo = e.target.closest('[data-acao]');
+  if (!alvo) return;
+  const item = alvo.closest('[data-lugar]'), lugar = E.dados.lugares.find(l => l.id === item.dataset.lugar);
+  if (alvo.dataset.acao === 'trocar') {
+    escolherFoto(lugar.ladoMax, item.querySelector('.site-foto'), async f => {
+      try { await api('PUT', `site/${lugar.id}`, { foto: f.id }); await carregar(); aviso(`Foto trocada: ${lugar.nome}.`); } catch (err) { falhou(err); }
+    });
+  } else if (alvo.dataset.acao === 'padrao') {
+    if (!confirmarNoBotao(alvo, 'Toque de novo')) return;
+    try { await api('DELETE', `site/${lugar.id}`); await carregar(); aviso(`${lugar.nome}: voltou a foto padrão.`); } catch (err) { falhou(err); }
+  }
 });
 
 // ---------------- Pedidos ----------------

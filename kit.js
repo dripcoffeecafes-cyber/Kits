@@ -3,6 +3,7 @@
 // o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp.
 // O catálogo vem do servidor dos kits (loja.js > api). A regra de preço é a de regras.js, a mesma do servidor.
 import { LOJA } from './loja.js';
+import { LUGARES, LUGAR } from './fotos-site.js';
 import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS } from './regras.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -21,7 +22,7 @@ const API = (() => {
 
 // ---------------- Estado ----------------
 const s = {
-  kits: [], carregado: false, falhou: false,
+  kits: [], site: {}, carregado: false, falhou: false,
   modo: 'vitrine', passo: 1,
   kitId: null, escolha: { itens: {}, extras: {} }, moagens: {},
   cartao: { ligado: true, para: '', de: '', msg: '' },
@@ -129,22 +130,20 @@ function contador(tipo, id, q, min, max, nome) {
   </div>`;
 }
 
-// ---------------- Vitrine: fotos do acervo ----------------
-// foto = número do Banco da Fábrica (F0000): o arquivo tratado é img/F0000.webp
-const caminhoFoto = n => (/^F\d{4}$/.test(n || '') ? `img/${n}.webp` : '');
-// largo = a foto tem também a versão do computador (img/F0000-largo.webp, a partir de 1024 px); a da capa carrega na hora.
-function vaga(foto, descricao, largo) {
-  const src = caminhoFoto(foto);
-  if (!src) return `<span class="vaga-vazia">${ICONE_CAMERA}<span>${esc(descricao)}</span></span>`;
-  const img = `<img class="vaga-img" src="${src}" alt="${esc(descricao)}" loading="${largo ? 'eager' : 'lazy'}" decoding="async">`;
-  return largo ? `<picture><source media="(min-width: 1024px)" srcset="img/${foto}-largo.webp">${img}</picture>` : img;
+// ---------------- Vitrine: fotos ----------------
+// Cada lugar (fotos-site.js) mostra a foto trocada pelo painel (s.site, vinda do catálogo) ou a padrão do site.
+const fotoDoLugar = id => s.site[id]?.url || LUGAR[id]?.padrao || '';
+function vaga(id, { cedo = false } = {}) {
+  const l = LUGAR[id], src = fotoDoLugar(id);
+  if (!src) return `<span class="vaga-vazia">${ICONE_CAMERA}<span>${esc(l.descricao)}</span></span>`;
+  const img = `<img class="vaga-img" src="${esc(src)}" alt="${esc(l.descricao)}" loading="${cedo ? 'eager' : 'lazy'}" decoding="async">`;
+  // a capa tem a versão do computador (a partir de 1024 px)
+  return id === 'capa' && fotoDoLugar('capaLarga')
+    ? `<picture><source media="(min-width: 1024px)" srcset="${esc(fotoDoLugar('capaLarga'))}">${img}</picture>` : img;
 }
 function renderVagas() {
-  $$('[data-vaga]').forEach(el => {
-    const v = LOJA.imagens?.[el.dataset.vaga];
-    if (v) el.innerHTML = vaga(v.foto, v.descricao, v.largo);
-  });
-  $('#insta').innerHTML = (LOJA.imagens?.insta || []).map(v => `<a class="insta-item vaga" href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">${vaga(v.foto, v.descricao)}</a>`).join('');
+  $$('[data-vaga]').forEach(el => { if (LUGAR[el.dataset.vaga]) el.innerHTML = vaga(el.dataset.vaga, { cedo: el.dataset.vaga === 'capa' }); });
+  $('#insta').innerHTML = LUGARES.filter(l => l.id.startsWith('insta')).map(l => `<a class="insta-item vaga" href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">${vaga(l.id)}</a>`).join('');
 }
 
 // ---------------- Vitrine: kits ----------------
@@ -762,14 +761,16 @@ async function buscarCatalogo() {
     if (!r.ok) throw new Error(`catálogo ${r.status}`);
     const d = await r.json();
     if (!Array.isArray(d.kits)) throw new Error('catálogo fora do formato');
-    return d.kits;
+    return d;
   } finally {
     clearTimeout(timer);
   }
 }
-function aplicarCatalogo(kits) {
+function aplicarCatalogo({ kits, site }) {
   const primeira = !s.carregado;
-  s.kits = kits; s.carregado = true; s.falhou = false;
+  const fotosMudaram = JSON.stringify(site || {}) !== JSON.stringify(s.site);
+  s.kits = kits; s.site = site || {}; s.carregado = true; s.falhou = false;
+  if (fotosMudaram) renderVagas();
   if (primeira) lerRascunho();
   if (s.kitId && !acharKit(s.kitId)) { s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; }
   renderKits();
@@ -782,13 +783,13 @@ async function carregar() {
   if (!mostrou) {
     try {
       const c = JSON.parse(localStorage.getItem(LS_CATALOGO) || 'null');
-      if (c && Date.now() - c.em < 86400e3 && Array.isArray(c.kits) && c.kits.length) { aplicarCatalogo(c.kits); mostrou = true; }
+      if (c && Date.now() - c.em < 86400e3 && Array.isArray(c.kits) && c.kits.length) { aplicarCatalogo(c); mostrou = true; }
     } catch { /* sem cópia guardada */ }
   }
   try {
-    const kits = await buscarCatalogo();
-    aplicarCatalogo(kits);
-    try { localStorage.setItem(LS_CATALOGO, JSON.stringify({ em: Date.now(), kits })); } catch { /* sem armazenamento */ }
+    const d = await buscarCatalogo();
+    aplicarCatalogo(d);
+    try { localStorage.setItem(LS_CATALOGO, JSON.stringify({ em: Date.now(), kits: d.kits, site: d.site || {} })); } catch { /* sem armazenamento */ }
   } catch (err) {
     console.error(err);
     if (mostrou) return;

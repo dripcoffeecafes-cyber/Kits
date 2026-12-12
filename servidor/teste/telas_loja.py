@@ -110,7 +110,7 @@ with sync_playwright() as p:
     ped = requests.post(f'{API}/cdn-cgi/local/explorer/api/d1/database/74410078-6497-42ef-ab86-752338721727/raw', json={'sql': 'SELECT nome, contato, kit_nome, mudou, qtd_kits, valor_kit, teste, detalhe FROM pedidos ORDER BY criado_em DESC LIMIT 1', 'params': []}).json()['result'][0]['results']
     linha = dict(zip(ped['columns'], ped['rows'][0]))
     print('pedido no banco:', {k: v for k, v in linha.items() if k != 'detalhe'})
-    assert linha['valor_kit'] == 35970 and linha['qtd_kits'] == 2 and linha['mudou'] == 1 and linha['teste'] == 1
+    assert linha['valor_kit'] == 35970 and linha['qtd_kits'] == 2 and linha['mudou'] == 1 and linha['teste'] == (1 if 'emConstrucao: true' in (RAIZ / 'loja.js').read_text(encoding='utf-8') else 0)
     d = json.loads(linha['detalhe']); print('itens:', [(i['qtd'], i['nome'], i['moagem'], i['extra']) for i in d['itens']], '| retirados:', d['retirados'], '| entrega:', d['entrega'])
     pg.click('#outroKit'); expect(pg.locator('#kitsProntos .kp')).to_have_count(4); assert '#kit' not in pg.url
 
@@ -140,7 +140,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{TELAS}/c01-capa.png')
     pg.evaluate("window.scrollTo(0, document.querySelector('#kits').offsetTop - 90)"); pg.wait_for_timeout(400)
     pg.screenshot(path=f'{TELAS}/c02-kits.png')
-    pg.click('#kitsProntos .kp:has-text("Kit Prensa Francesa") .kp-comprar')
+    pg.click('#kitsProntos .kp:has-text("Kit Prensa Francesa") .kp-personalizar')
     expect(pg.locator('#kitPagina h1')).to_have_text('Kit Prensa Francesa')
     expect(pg.locator('#kitPagina .moagem.on')).to_have_text('Grossa')
     expect(pg.locator('#painel')).to_be_hidden(); expect(pg.locator('#barra')).to_be_hidden()

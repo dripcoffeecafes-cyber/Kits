@@ -5,6 +5,7 @@
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
 import { valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS } from '../../regras.js';
+import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
 const CATEGORIAS = ['Cafés', 'Acessórios', 'Xícaras', 'Caixas'];
@@ -134,9 +135,17 @@ async function kitsPublicos(env, base, soId = null) {
   });
 }
 
+// Fotos da vitrine trocadas pelo painel: { lugar: { url, largura, altura } }
+async function fotosDoSite(env, base) {
+  const r = await env.DB.prepare('SELECT s.lugar, s.foto, s.atualizado_em, s.atualizado_por, f.largura, f.altura FROM fotos_site s JOIN fotos f ON f.id = s.foto').all();
+  return Object.fromEntries(r.results.filter(l => LUGAR[l.lugar]).map(l => [l.lugar,
+    { url: urlFoto(base, l.foto), largura: l.largura, altura: l.altura, foto: l.foto, em: l.atualizado_em, por: l.atualizado_por }]));
+}
 async function catalogo(request, env) {
-  const kits = await kitsPublicos(env, new URL(request.url).origin);
-  return json({ v: 1, kits }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
+  const base = new URL(request.url).origin;
+  const [kits, todas] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base)]);
+  const site = Object.fromEntries(Object.entries(todas).map(([l, f]) => [l, { url: f.url, largura: f.largura, altura: f.altura }]));
+  return json({ v: 1, kits, site }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
 }
 
 async function foto(env, id) {
@@ -272,7 +281,10 @@ async function dadosDoPainel(request, env, aparelho) {
   const porKit = new Map();
   for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
   const limite = Date.now() - HORAS_PENDENTE * 3600e3;
+  const site = await fotosDoSite(env, base);
   return json({
+    lugares: LUGARES.map(l => ({ ...l, padrao: l.padrao ? `${env.LOJA_URL}/${l.padrao}` : '' })),
+    site,
     loja: env.LOJA_URL,
     aparelho: { id: aparelho.id, nome: aparelho.nome },
     categorias: CATEGORIAS,
@@ -314,7 +326,8 @@ async function receberFoto(request, env) {
 const limparFotos = env => env.DB.prepare(
   `DELETE FROM fotos WHERE criado_em < ?
      AND id NOT IN (SELECT foto FROM kits WHERE foto IS NOT NULL)
-     AND id NOT IN (SELECT foto FROM produtos WHERE foto IS NOT NULL)`,
+     AND id NOT IN (SELECT foto FROM produtos WHERE foto IS NOT NULL)
+     AND id NOT IN (SELECT foto FROM fotos_site)`,
 ).bind(new Date(Date.now() - 86400e3).toISOString());
 
 async function conferirFoto(env, id) {
@@ -481,6 +494,29 @@ async function painel(request, env, ctx, rota, metodo) {
   if ((m = rota.match(/^kits\/([^/]+)$/)) && ID_KIT.test(m[1])) {
     if (metodo === 'PUT') return salvarKit(request, env, ctx, aparelho, m[1]);
     if (metodo === 'DELETE') return apagarKit(env, aparelho, m[1]);
+  }
+  if ((m = rota.match(/^site\/([a-zA-Z0-9]+)$/)) && LUGAR[m[1]]) {
+    const lugar = LUGAR[m[1]];
+    if (metodo === 'PUT') {   // troca a foto do lugar
+      const c = await lerJson(request, 500);
+      const foto = await conferirFoto(env, c.foto);
+      if (!foto) throw new Recusa(400, 'Escolha a foto.');
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO fotos_site (lugar, foto, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?)
+                        ON CONFLICT(lugar) DO UPDATE SET foto = excluded.foto, atualizado_em = excluded.atualizado_em, atualizado_por = excluded.atualizado_por`).bind(lugar.id, foto, agora(), aparelho.nome),
+        registro(env, aparelho.nome, 'foto do site', lugar.nome),
+      ]);
+      ctx.waitUntil(limparFotos(env).run());
+      return json({ ok: true });
+    }
+    if (metodo === 'DELETE') {   // volta à foto padrão do site
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM fotos_site WHERE lugar = ?').bind(lugar.id),
+        registro(env, aparelho.nome, 'foto do site voltou à padrão', lugar.nome),
+      ]);
+      ctx.waitUntil(limparFotos(env).run());
+      return json({ ok: true });
+    }
   }
   if ((m = rota.match(/^pedidos\/([a-f0-9-]{36})$/))) {
     if (metodo === 'PATCH') {

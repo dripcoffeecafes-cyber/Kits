@@ -17,24 +17,7 @@ export const LOJA = {
   whatsapp: '5554997081666',
   whatsappTexto: '(54) 99708-1666',
 
-  // Fotos da vitrine pelo número do Banco da Fábrica (F0000, criativos/03): a foto tratada fica em img/F0000.webp.
-  // Vazio = espaço reservado com a descrição da foto. As fotos dos kits vêm do painel.
-  imagens: {
-    // Capa: F0612.webp é a versão do celular (foto em cima, fundo estendido embaixo para o texto) e F0612-largo.webp a do computador (foto à direita).
-    capa: { foto: 'F0612', largo: true, descricao: 'Box preta aberta com café Colheita Dourada, prensa francesa e duas xícaras Blooming' },
-    historia: { foto: '', descricao: 'Equipe montando uma box na bancada' },
-    catProntos: { foto: 'F0625', descricao: 'Kit fechado em caixa kraft com laço preto e branco' },
-    catMonte: { foto: 'F0621', descricao: 'Box branca aberta com café Orvalho Noturno, moedor manual, coador de vidro e xícara' },
-    catEmpresas: { foto: 'F0627', descricao: 'Caixa branca fechada com fita de cetim' },
-    banner: { foto: 'F0626', descricao: 'Caixa de presente estampada com laço' },
-    insta: [
-      { foto: 'F0615', descricao: 'Kit com café Orvalho Noturno, Drip Coffee e duas canecas' },
-      { foto: 'F0619', descricao: 'Kit com moedor manual, coador de vidro e café Colheita Dourada' },
-      { foto: 'F0623', descricao: 'Kit kraft com café, Drip Coffee e prensa francesa' },
-      { foto: 'F0628', descricao: 'Kit embrulhado em celofane com laço, ao lado da árvore de Natal' },
-      { foto: 'F0613', descricao: 'Kit com prensa francesa e xícaras à luz de velas' },
-    ],
-  },
+  // Fotos da vitrine: lugares, tamanhos e fotos padrão em fotos-site.js; a equipe troca pelo painel (aba Site).
 
   // Prazo e entrega (Adriano, 29/11): montagem em 2 dias úteis. Erechim: entrega agendada (dia e horário) depois disso.
   // Transportadora: 2 dias úteis + o prazo do frete, cotado no fechamento. Janelas = horário da equipe (seg a sex).
