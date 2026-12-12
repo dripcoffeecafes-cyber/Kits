@@ -1,6 +1,6 @@
 // Servidor da loja de kits (Cloudflare Workers): catálogo, fotos, pedidos e o Painel dos kits.
-// No ar em https://kits.cafes-a81.workers.dev (painel em /painel/). Publicado pelo Cloudflare a cada commit no main
-// que mexe em servidor/ ou em regras.js. Segredo nenhum fica aqui.
+// No ar em https://kits.cafes-a81.workers.dev (painel em /painel/). Publicado pelo Workers Builds do Cloudflare a partir
+// do main; quem dispara o build depois do commit é o Claude, pelo conector (README). Segredo nenhum fica aqui.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "kits",
