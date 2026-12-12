@@ -6,9 +6,8 @@ export const LOJA = {
   // Servidor dos kits (Cloudflare): catálogo, fotos dos kits e registro dos pedidos.
   api: 'https://kits.cafes-a81.workers.dev',
 
-  // Loja em construção (Adriano, 2/12): senha na entrada (index.html) e os pedidos entram no painel marcados como teste.
-  // Para abrir ao público: false aqui e tirar os dois blocos da senha do index.html (README).
-  emConstrucao: true,
+  // Loja aberta ao público desde 12/12 (Adriano). true = os pedidos entram no painel marcados como teste.
+  emConstrucao: false,
 
   // Compra no site (carrinho da Betalabs). Desligada: a loja fecha só pelo WhatsApp (fase 2 de app/03).
   compraNoSite: false,

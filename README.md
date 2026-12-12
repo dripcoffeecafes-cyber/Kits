@@ -16,9 +16,9 @@ Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais 
 | `img/` | Fotos da vitrine (`F0000.webp`, do Banco da Fábrica) e fotos de produto sem fundo (`recortes/`). As fotos dos kits não ficam aqui: sobem pelo painel. |
 | `servidor/` | Servidor no Cloudflare (Worker `kits` + banco D1 `kits`): `src/index.js` (catálogo, fotos, pedidos, painel), `publico/painel/` (telas do painel), `migracoes/` (estrutura do banco), `teste/` (conferências da regra de preço, do servidor e das telas). Publicado pelo Workers Builds do Cloudflare, que lê o `main` (veja "Mexer e voltar atrás"). |
 
-## Em construção
-- Entrada fechada (bloco "Entrada" no `index.html`): quem chega vê o aviso de que os kits estão chegando, com o botão do WhatsApp (desde 12/12, porque o menu do site aponta para cá); a equipe entra pela senha em "Sou da equipe". A senha só esconde a página, o código é público. Também: `noindex`, e os pedidos feitos agora entram no painel marcados como teste (`emConstrucao: true` no `loja.js`).
-- Abrir ao público: tirar os dois blocos da senha do `index.html` (no `head` e no fim do `body`), pôr `emConstrucao: false` no `loja.js` e decidir se o `noindex` sai.
+## Aberta ao público (12/12/2026)
+- Sem senha e liberada para o Google (`robots.txt` com o `sitemap.xml`, canonical no `index.html`). Os pedidos entram no painel como reais (`emConstrucao: false` no `loja.js`; `true` volta a marcá-los como teste).
+- Fechar de novo: reverter o commit da abertura no GitHub (volta a entrada fechada, o noindex e o modo construção).
 
 ## Mexer e voltar atrás
 - Loja: commit no `main` publica em cerca de um minuto. Voltar: reverter o commit.
