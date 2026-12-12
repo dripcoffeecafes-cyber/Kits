@@ -167,13 +167,25 @@ function renderKits() {
         <span class="kp-sobre"><h3>${esc(k.nome)}</h3><span class="kp-preco">${dinheiro(k.preco)}</span></span>
       </a>
       <p class="kp-itens">${k.itens.map(i => `${i.qtd}× ${esc(i.nome)}`).join(' · ')}</p>
+      <button type="button" class="kp-ver" data-ver-itens hidden>ver todos</button>
       <div class="kp-botoes">
         <a class="pilula pilula-acento" href="${enderecoKit(k.id, 2)}" data-direto="${esc(k.id)}">Comprar</a>
         ${muda ? `<a class="pilula pilula-contorno kp-personalizar" href="#kit/${esc(k.id)}" aria-label="Personalizar o ${esc(k.nome)}">${lapis}<span>Personalizar</span></a>` : ''}
       </div>
     </article>`;
   }).join('');
+  requestAnimationFrame(marcarListasCortadas);
 }
+// Lista de itens maior que o espaço do cartão: mostra "ver todos", que abre a lista ali mesmo
+function marcarListasCortadas() {
+  $$('.kp').forEach(card => {
+    const lista = card.querySelector('.kp-itens'), botao = card.querySelector('[data-ver-itens]');
+    if (!lista || !botao || lista.classList.contains('aberta')) return;
+    botao.hidden = lista.scrollHeight <= lista.clientHeight + 1;
+  });
+}
+let esperaCorte;
+window.addEventListener('resize', () => { clearTimeout(esperaCorte); esperaCorte = setTimeout(marcarListasCortadas, 200); });
 
 function renderFaq() {
   const fechar = LOJA.compraNoSite
@@ -524,6 +536,15 @@ document.addEventListener('click', e => {
   if (item) { mudarEscolha('item', item.dataset.item, Number(item.dataset.delta)); return; }
   const extra = e.target.closest('#kitPagina [data-extra]');
   if (extra) { mudarEscolha('extra', extra.dataset.extra, Number(extra.dataset.delta)); return; }
+  const ver = e.target.closest('[data-ver-itens], .kp-itens');
+  if (ver) {
+    const card = ver.closest('.kp'), lista = card.querySelector('.kp-itens'), botao = card.querySelector('[data-ver-itens]');
+    if (botao.hidden && !lista.classList.contains('aberta')) return;
+    const aberta = lista.classList.toggle('aberta');
+    botao.textContent = aberta ? 'ver menos' : 'ver todos';
+    botao.hidden = false;
+    return;
+  }
   // "Comprar este kit": o kit como foi cadastrado, direto para o cartão e a entrega (a moagem fica a sugerida, e a revisão mostra)
   const direto = e.target.closest('[data-direto]');
   if (direto) {
