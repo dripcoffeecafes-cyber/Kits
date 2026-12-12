@@ -5,16 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kits de presente · Blooming Club</title>
   <meta name="robots" content="noindex, nofollow">
-  <!-- Em construção (Adriano, 2/12): senha simples na entrada. Não é segurança de verdade (o código é público);
-       só evita que alguém caia na loja antes da hora. Para abrir ao público: apagar este bloco e o de "Entrada" no fim do body
+  <!-- Em construção (Adriano, 2/12): entrada fechada. Quem chega vê o aviso de que os kits estão chegando, com o botão do
+       WhatsApp (Adriano, 12/12); a equipe entra com a senha. Não é segurança de verdade (o código é público); só evita que
+       alguém caia na loja antes da hora. Para abrir ao público: apagar este bloco e o de "Entrada" no fim do body
        e pôr emConstrucao: false no loja.js. -->
   <style>html.trava body > *:not(#entrada){display:none!important}
-  #entrada{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#fff;font-family:Questrial,Helvetica,Arial,sans-serif;color:#1D1D1B;padding:24px}
-  #entrada form{width:100%;max-width:320px;text-align:center}
-  #entrada img{width:180px;margin:0 auto 22px;display:block}
-  #entrada p{margin:0 0 16px;font-size:15px;color:#5f5a55}
-  #entrada input{width:100%;height:48px;border:1px solid #d8d2cc;border-radius:999px;padding:0 18px;font:inherit;font-size:16px;text-align:center}
-  #entrada button{margin-top:10px;width:100%;height:48px;border:0;border-radius:999px;background:#C97A4E;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+  #entrada{position:fixed;inset:0;z-index:9999;overflow:auto;display:grid;place-items:center;background:#fff;font-family:Questrial,Helvetica,Arial,sans-serif;color:#1D1D1B;padding:24px}
+  #entrada .cx{width:100%;max-width:400px;text-align:center}
+  #entrada img{width:180px;margin:0 auto 26px;display:block}
+  #entrada h1{font:700 28px/1.12 Raleway,Helvetica,Arial,sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+  #entrada p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#5f5a55}
+  #entrada .zap{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;border-radius:999px;background:#C97A4E;color:#fff;font-size:16px;font-weight:600;text-decoration:none}
+  #entrada .hora{margin:14px 0 0;font-size:13px}
+  #entrada details{margin-top:38px;font-size:13px;color:#8a847e}
+  #entrada summary{cursor:pointer;list-style:none;display:inline-block;padding:8px 12px}
+  #entrada summary::-webkit-details-marker{display:none}
+  #entrada form{margin:10px auto 0;max-width:260px}
+  #entrada input{width:100%;height:44px;border:1px solid #d8d2cc;border-radius:999px;padding:0 18px;font:inherit;font-size:16px;text-align:center}
+  #entrada button{margin-top:8px;width:100%;height:44px;border:1px solid #1D1D1B;border-radius:999px;background:#fff;color:#1D1D1B;font:inherit;font-size:14px;cursor:pointer}
   #entrada .erro{color:#A23E35;font-size:13px;min-height:18px;margin:8px 0 0}</style>
   <script>try{if(localStorage.getItem('kits_entrada')!=='ok')document.documentElement.classList.add('trava')}catch(e){document.documentElement.classList.add('trava')}</script>
   <meta name="description" content="Kits de presente com cafés especiais de microlote: escolha o kit, deixe do seu jeito, com cartão sem custo e entrega agendada em Erechim.">
@@ -373,17 +381,25 @@
     </div>
   </footer>
 
-  <!-- Entrada (em construção) -->
+  <!-- Entrada (em construção): aviso para quem chega e senha da equipe. O número do WhatsApp é o mesmo do loja.js. -->
 <div id="entrada" hidden>
-  <form autocomplete="off">
+  <div class="cx">
     <img src="marca/logo-blooming-club.svg" alt="Blooming Club">
-    <p>Página em construção.<br>Digite a senha para entrar.</p>
-    <input type="password" aria-label="Senha" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <button type="submit">Entrar</button>
-    <p class="erro" aria-live="polite"></p>
-  </form>
+    <h1>Os kits de presente estão chegando</h1>
+    <p>A loja nova está quase pronta. Enquanto isso, a gente monta o seu presente com cafés especiais pelo WhatsApp.</p>
+    <a class="zap" href="https://wa.me/5554997081666?text=Ol%C3%A1!%20Quero%20um%20kit%20de%20presente%20da%20Blooming.">Montar meu kit pelo WhatsApp</a>
+    <p class="hora">A equipe atende de segunda a sexta, das 9h às 12h e das 13h às 17h.</p>
+    <details>
+      <summary>Sou da equipe</summary>
+      <form autocomplete="off">
+        <input type="password" aria-label="Senha" placeholder="Senha" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="submit">Entrar</button>
+        <p class="erro" aria-live="polite"></p>
+      </form>
+    </details>
+  </div>
 </div>
-<script>(function(){var h=document.documentElement,e=document.getElementById('entrada');if(!h.classList.contains('trava'))return;e.hidden=false;var f=e.querySelector('form'),i=e.querySelector('input'),m=e.querySelector('.erro');i.focus();f.addEventListener('submit',function(ev){ev.preventDefault();if(i.value.trim().toLowerCase()==='amy'){try{localStorage.setItem('kits_entrada','ok')}catch(x){}h.classList.remove('trava');e.remove();}else{m.textContent='Senha incorreta.';i.select();}});})();</script>
+<script>(function(){var h=document.documentElement,e=document.getElementById('entrada');if(!h.classList.contains('trava'))return;e.hidden=false;var f=e.querySelector('form'),i=e.querySelector('input'),m=e.querySelector('.erro');f.addEventListener('submit',function(ev){ev.preventDefault();if(i.value.trim().toLowerCase()==='amy'){try{localStorage.setItem('kits_entrada','ok')}catch(x){}h.classList.remove('trava');e.remove();}else{m.textContent='Senha incorreta.';i.select();}});})();</script>
   <script type="module" src="kit.js"></script>
 </body>
 </html>
