@@ -1,0 +1,553 @@
+// Servidor da loja de kits de presente da Blooming (Cloudflare Workers + banco D1 "kits").
+// Três partes:
+//   /api/...          público: catálogo dos kits, fotos e registro do pedido que a loja manda
+//   /painel/api/...   Painel dos kits: só aparelhos liberados
+//   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
+// A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
+import { valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS } from '../../regras.js';
+
+const COOKIE = 'kits_aparelho';
+const CATEGORIAS = ['Cafés', 'Acessórios', 'Xícaras', 'Caixas'];
+const FOTO_MAX = 1_200_000;   // bytes por foto (o painel já reduz antes de enviar)
+const DIAS_SEM_USO = 120;     // aparelho liberado e parado por mais tempo precisa pedir acesso de novo
+const HORAS_PENDENTE = 48;    // pedido de acesso não liberado vale por esse tempo
+const ID_PRODUTO = /^[a-z0-9][a-z0-9-]{5,63}$/;
+const ID_KIT = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const ID_FOTO = /^[a-f0-9]{24}$/;
+
+class Recusa extends Error {
+  constructor(status, mensagem) { super(mensagem); this.status = status; }
+}
+
+// ---------------- Utilidades ----------------
+const agora = () => new Date().toISOString();
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const sha256 = dados => crypto.subtle.digest('SHA-256', typeof dados === 'string' ? new TextEncoder().encode(dados) : dados);
+const aleatorio = bytes => hex(crypto.getRandomValues(new Uint8Array(bytes)));
+// Comparação sem vazar tempo: as duas pontas viram um hash de tamanho fixo antes de comparar
+async function iguais(a, b) {
+  const [ha, hb] = await Promise.all([sha256(a), sha256(b)]);
+  return crypto.subtle.timingSafeEqual(ha, hb);
+}
+// Texto limpo: sem caracteres de controle (quebra de linha fica), sem espaço nas pontas, com tamanho máximo
+const texto = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
+const inteiro = (v, min, max, padrao = min) => {
+  const n = Math.trunc(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
+};
+const dataIso = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+
+function json(dados, status = 200, cabecalhos = {}) {
+  return new Response(JSON.stringify(dados), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...cabecalhos },
+  });
+}
+
+// Lê o corpo com teto de tamanho, sem carregar na memória mais do que o permitido
+async function lerCorpo(request, max) {
+  if (Number(request.headers.get('Content-Length') || 0) > max) throw new Recusa(413, 'Arquivo grande demais.');
+  if (!request.body) return new Uint8Array(0);
+  const leitor = request.body.getReader();
+  const partes = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { await leitor.cancel(); throw new Recusa(413, 'Arquivo grande demais.'); }
+    partes.push(value);
+  }
+  const tudo = new Uint8Array(total);
+  let pos = 0;
+  for (const parte of partes) { tudo.set(parte, pos); pos += parte.byteLength; }
+  return tudo;
+}
+async function lerJson(request, max = 20_000) {
+  const bytes = await lerCorpo(request, max);
+  try {
+    const v = JSON.parse(new TextDecoder().decode(bytes));
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch { /* cai na recusa abaixo */ }
+  throw new Recusa(400, 'Dados inválidos.');
+}
+
+// Só a loja (e testes no próprio computador) lê o catálogo e manda pedidos pelo navegador
+function cors(request, env) {
+  const origem = request.headers.get('Origin');
+  const ok = origem && (origem === env.LOJA_URL || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origem));
+  return ok ? { 'Access-Control-Allow-Origin': origem, Vary: 'Origin' } : { Vary: 'Origin' };
+}
+
+async function chaveIp(request) {
+  return hex(await sha256(`ip:${request.headers.get('CF-Connecting-IP') || 'local'}`)).slice(0, 24);
+}
+// Conta um uso da chave dentro da janela (segundos) e diz se ainda está dentro do limite
+async function dentroDoLimite(env, chave, max, janela) {
+  const t = Math.floor(Date.now() / 1000);
+  const r = await env.DB.prepare(
+    `INSERT INTO limites (chave, inicio, contagem) VALUES (?1, ?2, 1)
+     ON CONFLICT (chave) DO UPDATE SET
+       contagem = CASE WHEN limites.inicio + ?3 <= ?2 THEN 1 ELSE limites.contagem + 1 END,
+       inicio = CASE WHEN limites.inicio + ?3 <= ?2 THEN ?2 ELSE limites.inicio END
+     RETURNING contagem`,
+  ).bind(chave, t, janela).first();
+  return (r?.contagem ?? 1) <= max;
+}
+
+const urlFoto = (base, id) => `${base}/api/foto/${id}`;
+const fotoDoProduto = (env, base, p) => (p.foto ? urlFoto(base, p.foto) : p.foto_fixa ? `${env.LOJA_URL}/${p.foto_fixa}` : '');
+const registro = (env, quem, acao, alvo, detalhe = '') =>
+  env.DB.prepare('INSERT INTO historico (quando, quem, acao, alvo, detalhe) VALUES (?, ?, ?, ?, ?)').bind(agora(), quem, acao, alvo, String(detalhe).slice(0, 500));
+
+// ---------------- Público: catálogo ----------------
+// Só sai o que o cliente pode ver: kits ligados, com foto e preço. Preço de produto só aparece
+// quando o cliente pode retirar ou incluir aquele produto (é o que muda o valor do kit).
+async function kitsPublicos(env, base, soId = null) {
+  const filtro = soId ? ' AND k.id = ?1' : '';
+  const sqlKits = env.DB.prepare(
+    `SELECT k.id, k.nome, k.texto, k.preco, k.moagem, k.foto, f.largura, f.altura
+       FROM kits k JOIN fotos f ON f.id = k.foto
+      WHERE k.apagado_em IS NULL AND k.na_loja = 1 AND k.preco > 0${filtro}
+      ORDER BY k.ordem, k.nome`);
+  const sqlItens = env.DB.prepare(
+    `SELECT ki.kit_id, ki.tipo, ki.qtd, ki.retiravel, p.id, p.nome, p.preco, p.foto, p.foto_fixa, p.moagem
+       FROM kit_itens ki JOIN produtos p ON p.id = ki.produto_id JOIN kits k ON k.id = ki.kit_id
+      WHERE p.apagado_em IS NULL AND k.apagado_em IS NULL AND k.na_loja = 1${filtro}
+      ORDER BY ki.kit_id, ki.ordem`);
+  const [rk, ri] = await env.DB.batch(soId ? [sqlKits.bind(soId), sqlItens.bind(soId)] : [sqlKits, sqlItens]);
+  const linhas = new Map();
+  for (const l of ri.results) (linhas.get(l.kit_id) || linhas.set(l.kit_id, []).get(l.kit_id)).push(l);
+  return rk.results.map(k => {
+    const ls = linhas.get(k.id) || [];
+    return {
+      id: k.id, nome: k.nome, texto: k.texto, preco: k.preco,
+      moagem: moagemValida(k.moagem) ? k.moagem : MOAGEM_PADRAO,
+      foto: { url: urlFoto(base, k.foto), largura: k.largura, altura: k.altura },
+      itens: ls.filter(l => l.tipo === 'item').map(l => {
+        const retiravel = !!l.retiravel && l.preco > 0;
+        return { id: l.id, nome: l.nome, qtd: l.qtd, moagem: !!l.moagem, foto: fotoDoProduto(env, base, l), retiravel, ...(retiravel ? { preco: l.preco } : {}) };
+      }),
+      opcionais: ls.filter(l => l.tipo === 'opcional' && l.preco > 0).map(l => (
+        { id: l.id, nome: l.nome, max: l.qtd, preco: l.preco, moagem: !!l.moagem, foto: fotoDoProduto(env, base, l) })),
+    };
+  });
+}
+
+async function catalogo(request, env) {
+  const kits = await kitsPublicos(env, new URL(request.url).origin);
+  return json({ v: 1, kits }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
+}
+
+async function foto(env, id) {
+  const f = await env.DB.prepare('SELECT tipo, dados FROM fotos WHERE id = ?').bind(id).first();
+  if (!f) return new Response('Foto não encontrada.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  const bytes = f.dados instanceof ArrayBuffer ? f.dados : new Uint8Array(f.dados);
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': f.tipo,
+      'Cache-Control': 'public, max-age=31536000, immutable',   // o endereço muda quando a foto muda
+      'X-Content-Type-Options': 'nosniff',
+      'Access-Control-Allow-Origin': '*',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+    },
+  });
+}
+
+// ---------------- Público: pedido ----------------
+// A loja manda o que o cliente escolheu; o valor é sempre recalculado aqui, pelo cadastro.
+async function criarPedido(request, env) {
+  const ip = await chaveIp(request);
+  if (!(await dentroDoLimite(env, `pedido:${ip}`, 8, 3600)) || !(await dentroDoLimite(env, 'pedido:todos', 500, 86400))) {
+    throw new Recusa(429, 'Muitos pedidos seguidos. Fale com a gente pelo WhatsApp.');
+  }
+  const c = await lerJson(request, 12_000);
+  const nome = texto(c.nome, 80), contato = texto(c.contato, 30);
+  if (!nome || contato.replace(/\D/g, '').length < 10) throw new Recusa(400, 'Confira o nome e o WhatsApp.');
+  const kitId = texto(c.kit, 64);
+  if (!ID_KIT.test(kitId)) throw new Recusa(400, 'Escolha um kit.');
+  const [kit] = await kitsPublicos(env, new URL(request.url).origin, kitId);
+  if (!kit) throw new Recusa(409, 'Este kit saiu da loja. Atualize a página e escolha de novo.');
+
+  const v = valorDoKit(kit, c.escolha);
+  const itens = itensFinais(kit, v.escolha).map(l => ({
+    id: l.id, nome: l.nome, qtd: l.qtd, aMais: l.aMais, extra: l.extra,
+    moagem: l.moagem ? (moagemValida(c.moagens?.[l.id]) ? c.moagens[l.id] : kit.moagem) : '',
+  }));
+  if (!itens.length && kit.itens.length) throw new Recusa(400, 'O kit ficou sem nenhum item.');
+  const qtdKits = inteiro(c.qtdKits, 1, MAX_KITS, 1);
+  const cartao = c.cartao?.ligado ? { para: texto(c.cartao.para, 60), de: texto(c.cartao.de, 60), msg: texto(c.cartao.msg, 300) } : null;
+  const e = c.entrega || {};
+  const entrega = e.tipo === 'local'
+    ? { tipo: 'local', dia: dataIso(e.dia), janela: texto(e.janela, 20) }
+    : { tipo: 'envio', chegarAte: dataIso(e.chegarAte) };
+  const detalhe = { itens, retirados: itensRetirados(kit, v.escolha), cartao, entrega, obs: texto(c.obs, 400) };
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO pedidos (id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, teste)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, agora(), nome, contato, kit.id, kit.nome, v.mudou ? 1 : 0, JSON.stringify(detalhe), qtdKits, v.valor, c.teste ? 1 : 0).run();
+  return json({ ok: true, id, valorKit: v.valor, total: v.valor * qtdKits }, 201, cors(request, env));
+}
+
+// ---------------- Painel: aparelhos ----------------
+function lerCookie(request, nome) {
+  for (const parte of (request.headers.get('Cookie') || '').split(';')) {
+    const i = parte.indexOf('=');
+    if (i > 0 && parte.slice(0, i).trim() === nome) return parte.slice(i + 1).trim();
+  }
+  return '';
+}
+function cookieAparelho(request, valor) {
+  const seguro = new URL(request.url).protocol === 'https:' ? ' Secure;' : '';
+  return `${COOKIE}=${valor}; Path=/painel; HttpOnly;${seguro} SameSite=Strict; Max-Age=${valor ? 34_560_000 : 0}`;
+}
+// Pedidos que mudam algo só valem vindos das próprias telas do painel
+function conferirOrigem(request) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin || request.headers.get('X-Painel') !== '1') {
+    throw new Recusa(403, 'Pedido recusado.');
+  }
+}
+
+async function aparelhoDaRequisicao(request, env, ctx) {
+  const valor = lerCookie(request, COOKIE);
+  const ponto = valor.indexOf('.');
+  if (ponto < 1) return null;
+  const id = valor.slice(0, ponto), segredo = valor.slice(ponto + 1);
+  if (!/^[a-f0-9]{24}$/.test(id) || !/^[a-f0-9]{64}$/.test(segredo)) return null;
+  const a = await env.DB.prepare('SELECT id, segredo, codigo, nome, situacao, criado_em, usado_em FROM aparelhos WHERE id = ?').bind(id).first();
+  if (!a || !(await iguais(hex(await sha256(segredo)), a.segredo))) return null;
+  const t = Date.now();
+  if (a.situacao === 'pendente' && t - Date.parse(a.criado_em) > HORAS_PENDENTE * 3600e3) return null;
+  if (a.situacao === 'liberado') {
+    const ultimo = Date.parse(a.usado_em || a.criado_em);
+    if (t - ultimo > DIAS_SEM_USO * 86400e3) return null;
+    if (t - ultimo > 3600e3) ctx.waitUntil(env.DB.prepare('UPDATE aparelhos SET usado_em = ? WHERE id = ?').bind(agora(), a.id).run());
+  }
+  return a;
+}
+
+async function pedirAcesso(request, env) {
+  const c = await lerJson(request, 2000);
+  const nome = texto(c.nome, 40);
+  if (nome.length < 2) throw new Recusa(400, 'Dê um nome para este aparelho. Exemplo: Celular do Adriano.');
+  if (!(await dentroDoLimite(env, `acesso:${await chaveIp(request)}`, 5, 3600))) {
+    throw new Recusa(429, 'Muitos pedidos de acesso seguidos. Espere uma hora e tente de novo.');
+  }
+  const vencido = new Date(Date.now() - HORAS_PENDENTE * 3600e3).toISOString();
+  const [, pend] = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM aparelhos WHERE situacao = 'pendente' AND criado_em < ?`).bind(vencido),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM aparelhos WHERE situacao = 'pendente'`),
+    env.DB.prepare('DELETE FROM limites WHERE inicio < ?').bind(Math.floor(Date.now() / 1000) - 2 * 86400),
+  ]);
+  if (pend.results[0].n >= 20) throw new Recusa(429, 'Há muitos pedidos de acesso esperando liberação. Fale com o Adriano.');
+  const id = aleatorio(12), segredo = aleatorio(32);
+  let codigo = '';
+  for (let i = 0; i < 30; i++) {
+    codigo = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+    if (!(await env.DB.prepare(`SELECT 1 AS x FROM aparelhos WHERE codigo = ? AND situacao = 'pendente'`).bind(codigo).first())) break;
+  }
+  await env.DB.prepare(
+    `INSERT INTO aparelhos (id, segredo, codigo, nome, navegador, situacao, criado_em) VALUES (?, ?, ?, ?, ?, 'pendente', ?)`,
+  ).bind(id, hex(await sha256(segredo)), codigo, nome, texto(request.headers.get('User-Agent'), 200), agora()).run();
+  return json({ situacao: 'pendente', codigo, nome }, 201, { 'Set-Cookie': cookieAparelho(request, `${id}.${segredo}`) });
+}
+
+const sessao = a => (!a || a.situacao === 'bloqueado' ? { situacao: 'sem' }
+  : a.situacao === 'pendente' ? { situacao: 'pendente', codigo: a.codigo, nome: a.nome }
+    : { situacao: 'liberado', nome: a.nome });
+
+// ---------------- Painel: dados ----------------
+async function dadosDoPainel(request, env, aparelho) {
+  const base = new URL(request.url).origin;
+  const [rp, rk, ri, rped, rap] = await env.DB.batch([
+    env.DB.prepare(`SELECT id, nome, categoria, preco, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
+    env.DB.prepare(
+      `SELECT k.id, k.nome, k.texto, k.preco, k.foto, k.moagem, k.na_loja, f.largura, f.altura
+         FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
+    env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
+    env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
+    env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' ORDER BY criado_em`),
+  ]);
+  const porKit = new Map();
+  for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
+  const limite = Date.now() - HORAS_PENDENTE * 3600e3;
+  return json({
+    loja: env.LOJA_URL,
+    aparelho: { id: aparelho.id, nome: aparelho.nome },
+    categorias: CATEGORIAS,
+    moagens: MOAGENS,
+    produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, categoria: p.categoria, preco: p.preco, foto: p.foto || '', fotoUrl: fotoDoProduto(env, base, p), moagem: !!p.moagem })),
+    kits: rk.results.map(k => {
+      const ls = porKit.get(k.id) || [];
+      return {
+        id: k.id, nome: k.nome, texto: k.texto, preco: k.preco, moagem: k.moagem, naLoja: !!k.na_loja,
+        foto: k.foto || '', fotoUrl: k.foto ? urlFoto(base, k.foto) : '', largura: k.largura || 0, altura: k.altura || 0,
+        itens: ls.filter(l => l.tipo === 'item').map(l => ({ produto: l.produto_id, qtd: l.qtd, retiravel: !!l.retiravel })),
+        opcionais: ls.filter(l => l.tipo === 'opcional').map(l => ({ produto: l.produto_id, max: l.qtd })),
+      };
+    }),
+    pedidos: rped.results.map(p => ({ ...p, mudou: !!p.mudou, teste: !!p.teste, detalhe: JSON.parse(p.detalhe) })),
+    aparelhos: rap.results
+      .filter(a => a.situacao === 'liberado' || Date.parse(a.criado_em) > limite)
+      .map(a => ({ id: a.id, nome: a.nome, navegador: a.navegador, situacao: a.situacao, codigo: a.situacao === 'pendente' ? a.codigo : '', criadoEm: a.criado_em, usadoEm: a.usado_em || a.liberado_em || '', este: a.id === aparelho.id })),
+  });
+}
+
+// ---------------- Painel: fotos ----------------
+function tipoDaFoto(b) {
+  if (b.length > 12 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+  if (b.length > 12 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47 && b[4] === 0x0D && b[5] === 0x0A && b[6] === 0x1A && b[7] === 0x0A) return 'image/png';
+  if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return '';
+}
+async function receberFoto(request, env) {
+  const bytes = await lerCorpo(request, FOTO_MAX);
+  const tipo = tipoDaFoto(bytes);
+  if (!tipo) throw new Recusa(400, 'Esse arquivo não é uma foto (JPG, PNG ou WebP).');
+  const id = hex(await sha256(bytes)).slice(0, 24);
+  await env.DB.prepare('INSERT OR IGNORE INTO fotos (id, tipo, largura, altura, tamanho, dados, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, tipo, inteiro(request.headers.get('X-Largura'), 0, 20000, 0), inteiro(request.headers.get('X-Altura'), 0, 20000, 0), bytes.byteLength, bytes.buffer, agora()).run();
+  return json({ id, url: urlFoto(new URL(request.url).origin, id) }, 201);
+}
+// Apaga fotos que ninguém usa mais (as de menos de um dia ficam: podem estar num cadastro ainda aberto)
+const limparFotos = env => env.DB.prepare(
+  `DELETE FROM fotos WHERE criado_em < ?
+     AND id NOT IN (SELECT foto FROM kits WHERE foto IS NOT NULL)
+     AND id NOT IN (SELECT foto FROM produtos WHERE foto IS NOT NULL)`,
+).bind(new Date(Date.now() - 86400e3).toISOString());
+
+async function conferirFoto(env, id) {
+  if (!id) return null;
+  if (!ID_FOTO.test(String(id)) || !(await env.DB.prepare('SELECT 1 AS x FROM fotos WHERE id = ?').bind(id).first())) {
+    throw new Recusa(400, 'A foto não chegou ao servidor. Escolha a foto de novo.');
+  }
+  return id;
+}
+
+// ---------------- Painel: produtos ----------------
+async function salvarProduto(request, env, ctx, aparelho, id) {
+  if (!ID_PRODUTO.test(id)) throw new Recusa(400, 'Produto inválido.');
+  const c = await lerJson(request);
+  const antigo = await env.DB.prepare('SELECT id, nome, categoria, preco, foto, moagem, apagado_em FROM produtos WHERE id = ?').bind(id).first();
+  const tem = campo => Object.prototype.hasOwnProperty.call(c, campo);
+  const nome = tem('nome') ? texto(c.nome, 80) : antigo?.nome || '';
+  if (!nome) throw new Recusa(400, 'Digite o nome do produto.');
+  const categoria = tem('categoria') ? c.categoria : antigo?.categoria;
+  if (!CATEGORIAS.includes(categoria)) throw new Recusa(400, 'Escolha a categoria.');
+  const preco = tem('preco') ? inteiro(c.preco, 0, 10_000_000, 0) : antigo?.preco || 0;
+  const fotoId = tem('foto') ? await conferirFoto(env, c.foto) : antigo?.foto || null;
+  const moagem = (tem('moagem') ? !!c.moagem : !!antigo?.moagem) ? 1 : 0;
+  const t = agora();
+  const comandos = [antigo
+    ? env.DB.prepare('UPDATE produtos SET nome = ?, categoria = ?, preco = ?, foto = ?, moagem = ?, apagado_em = NULL, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
+      .bind(nome, categoria, preco, fotoId, moagem, t, aparelho.nome, id)
+    : env.DB.prepare('INSERT INTO produtos (id, nome, categoria, preco, foto, moagem, criado_em, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, nome, categoria, preco, fotoId, moagem, t, t, aparelho.nome)];
+  if (!antigo) comandos.push(registro(env, aparelho.nome, 'produto novo', nome, `preço ${preco}`));
+  else if (antigo.preco !== preco) comandos.push(registro(env, aparelho.nome, 'preço do produto', nome, `${antigo.preco} > ${preco}`));
+  else if (antigo.nome !== nome) comandos.push(registro(env, aparelho.nome, 'nome do produto', nome, `era ${antigo.nome}`));
+  await env.DB.batch(comandos);
+  if (antigo && antigo.foto !== fotoId) ctx.waitUntil(limparFotos(env).run());
+  return json({ ok: true });
+}
+
+async function apagarProduto(env, aparelho, id) {
+  const p = await env.DB.prepare('SELECT nome FROM produtos WHERE id = ? AND apagado_em IS NULL').bind(id).first();
+  if (!p) throw new Recusa(404, 'Produto não encontrado.');
+  const uso = await env.DB.prepare(
+    `SELECT DISTINCT k.nome FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE ki.produto_id = ? AND k.apagado_em IS NULL ORDER BY k.nome`,
+  ).bind(id).all();
+  if (uso.results.length) throw new Recusa(409, `Este produto está em: ${uso.results.map(k => k.nome).join(', ')}. Tire dos kits antes de excluir.`);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM kit_itens WHERE produto_id = ?').bind(id),   // sobras de kits já excluídos
+    env.DB.prepare('UPDATE produtos SET apagado_em = ?, atualizado_por = ? WHERE id = ?').bind(agora(), aparelho.nome, id),
+    registro(env, aparelho.nome, 'produto excluído', p.nome),
+  ]);
+  return json({ ok: true });
+}
+
+// ---------------- Painel: kits ----------------
+const semAcento = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const slug = nome => semAcento(nome).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'kit';
+
+async function salvarKit(request, env, ctx, aparelho, idPedido) {
+  const c = await lerJson(request, 40_000);
+  const nome = texto(c.nome, 80);
+  if (!nome) throw new Recusa(400, 'Digite o nome do kit.');
+  const descricao = texto(c.texto, 600);
+  const preco = inteiro(c.preco, 0, 10_000_000, 0);
+  const fotoId = await conferirFoto(env, c.foto);
+  const moagem = moagemValida(c.moagem) ? c.moagem : '';
+  const naLoja = c.naLoja ? 1 : 0;
+
+  // Produtos do kit: confere se existem, junta repetidos e limita as quantidades
+  const validos = new Set((await env.DB.prepare('SELECT id FROM produtos WHERE apagado_em IS NULL').all()).results.map(p => p.id));
+  const itens = new Map(), opcionais = new Map();
+  for (const i of Array.isArray(c.itens) ? c.itens.slice(0, 40) : []) {
+    if (!validos.has(i?.produto) || itens.has(i.produto)) continue;
+    itens.set(i.produto, { qtd: inteiro(i.qtd, 1, 99, 1), retiravel: i.retiravel ? 1 : 0 });
+  }
+  for (const o of Array.isArray(c.opcionais) ? c.opcionais.slice(0, 40) : []) {
+    if (!validos.has(o?.produto) || opcionais.has(o.produto)) continue;
+    opcionais.set(o.produto, { qtd: inteiro(o.max, 1, 99, 1) });
+  }
+
+  let id = idPedido;
+  let antigo = null;
+  if (id) {
+    antigo = await env.DB.prepare('SELECT id, nome, preco, foto, na_loja FROM kits WHERE id = ? AND apagado_em IS NULL').bind(id).first();
+    if (!antigo) throw new Recusa(404, 'Kit não encontrado.');
+  } else {
+    // Endereço do kit na loja: sai do nome na criação e não muda mais (links já enviados continuam valendo)
+    const baseId = slug(nome);
+    const usados = new Set((await env.DB.prepare('SELECT id FROM kits WHERE id = ?1 OR id LIKE ?2').bind(baseId, `${baseId}-%`).all()).results.map(k => k.id));
+    id = baseId;
+    for (let n = 2; usados.has(id); n++) id = `${baseId}-${n}`;
+  }
+  const t = agora();
+  const comandos = [antigo
+    ? env.DB.prepare('UPDATE kits SET nome = ?, texto = ?, preco = ?, foto = ?, moagem = ?, na_loja = ?, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
+      .bind(nome, descricao, preco, fotoId, moagem, naLoja, t, aparelho.nome, id)
+    : env.DB.prepare(
+      `INSERT INTO kits (id, nome, texto, preco, foto, moagem, na_loja, ordem, criado_em, atualizado_em, atualizado_por)
+       VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM kits), ?, ?, ?)`)
+      .bind(id, nome, descricao, preco, fotoId, moagem, naLoja, t, t, aparelho.nome),
+  env.DB.prepare('DELETE FROM kit_itens WHERE kit_id = ?').bind(id)];
+  // Todas as linhas do kit entram numa consulta só (lista em JSON), para caber no limite de consultas do plano gratuito
+  const linhas = [
+    ...[...itens].map(([p, v]) => ({ p, t: 'item', q: v.qtd, r: v.retiravel })),
+    ...[...opcionais].map(([p, v]) => ({ p, t: 'opcional', q: v.qtd, r: 0 })),
+  ];
+  if (linhas.length) {
+    comandos.push(env.DB.prepare(
+      `INSERT INTO kit_itens (kit_id, produto_id, tipo, qtd, retiravel, ordem)
+       SELECT ?1, json_extract(value, '$.p'), json_extract(value, '$.t'), json_extract(value, '$.q'), json_extract(value, '$.r'), key FROM json_each(?2)`,
+    ).bind(id, JSON.stringify(linhas)));
+  }
+  if (!antigo) comandos.push(registro(env, aparelho.nome, 'kit novo', nome, `preço ${preco}`));
+  else {
+    if (antigo.preco !== preco) comandos.push(registro(env, aparelho.nome, 'preço do kit', nome, `${antigo.preco} > ${preco}`));
+    if (!!antigo.na_loja !== !!naLoja) comandos.push(registro(env, aparelho.nome, naLoja ? 'kit ligado na loja' : 'kit desligado da loja', nome));
+  }
+  await env.DB.batch(comandos);
+  if (antigo && antigo.foto !== fotoId) ctx.waitUntil(limparFotos(env).run());
+  return json({ ok: true, id }, antigo ? 200 : 201);
+}
+
+async function apagarKit(env, aparelho, id) {
+  const k = await env.DB.prepare('SELECT nome FROM kits WHERE id = ? AND apagado_em IS NULL').bind(id).first();
+  if (!k) throw new Recusa(404, 'Kit não encontrado.');
+  await env.DB.batch([
+    env.DB.prepare('UPDATE kits SET apagado_em = ?, na_loja = 0, atualizado_por = ? WHERE id = ?').bind(agora(), aparelho.nome, id),
+    registro(env, aparelho.nome, 'kit excluído', k.nome),
+  ]);
+  return json({ ok: true });
+}
+
+async function ordenarKits(request, env) {
+  const c = await lerJson(request);
+  const ids = (Array.isArray(c.ids) ? c.ids : []).filter(i => typeof i === 'string' && ID_KIT.test(i)).slice(0, 200);
+  if (ids.length) {
+    await env.DB.prepare(
+      `UPDATE kits SET ordem = (SELECT key + 1 FROM json_each(?1) WHERE value = kits.id) WHERE id IN (SELECT value FROM json_each(?1))`,
+    ).bind(JSON.stringify(ids)).run();
+  }
+  return json({ ok: true });
+}
+
+// ---------------- Painel: rotas ----------------
+async function painel(request, env, ctx, rota, metodo) {
+  if (metodo !== 'GET') conferirOrigem(request);
+  const aparelho = await aparelhoDaRequisicao(request, env, ctx);
+  if (rota === 'sessao' && metodo === 'GET') return json(sessao(aparelho));
+  if (rota === 'aparelhos' && metodo === 'POST') return pedirAcesso(request, env);
+  if (!aparelho || aparelho.situacao !== 'liberado') throw new Recusa(401, 'Este aparelho não tem acesso ao painel.');
+
+  if (rota === 'dados' && metodo === 'GET') return dadosDoPainel(request, env, aparelho);
+  if (rota === 'fotos' && metodo === 'POST') return receberFoto(request, env);
+  if (rota === 'kits' && metodo === 'POST') return salvarKit(request, env, ctx, aparelho, null);
+  if (rota === 'kits/ordem' && metodo === 'POST') return ordenarKits(request, env);
+  if (rota === 'sair' && metodo === 'POST') {
+    await env.DB.prepare(`UPDATE aparelhos SET situacao = 'bloqueado' WHERE id = ?`).bind(aparelho.id).run();
+    return json({ ok: true }, 200, { 'Set-Cookie': cookieAparelho(request, '') });
+  }
+
+  let m;
+  if ((m = rota.match(/^produtos\/([^/]+)$/))) {
+    if (metodo === 'PUT') return salvarProduto(request, env, ctx, aparelho, m[1]);
+    if (metodo === 'DELETE') return apagarProduto(env, aparelho, m[1]);
+  }
+  if ((m = rota.match(/^kits\/([^/]+)$/)) && ID_KIT.test(m[1])) {
+    if (metodo === 'PUT') return salvarKit(request, env, ctx, aparelho, m[1]);
+    if (metodo === 'DELETE') return apagarKit(env, aparelho, m[1]);
+  }
+  if ((m = rota.match(/^pedidos\/([a-f0-9-]{36})$/))) {
+    if (metodo === 'PATCH') {
+      const c = await lerJson(request, 500);
+      const situacao = c.situacao === 'atendido' ? 'atendido' : 'novo';
+      await env.DB.prepare('UPDATE pedidos SET situacao = ? WHERE id = ?').bind(situacao, m[1]).run();
+      return json({ ok: true });
+    }
+    if (metodo === 'DELETE') {
+      await env.DB.prepare('DELETE FROM pedidos WHERE id = ?').bind(m[1]).run();
+      return json({ ok: true });
+    }
+  }
+  if ((m = rota.match(/^aparelhos\/([a-f0-9]{24})(\/liberar)?$/))) {
+    const alvo = await env.DB.prepare('SELECT id, nome, situacao, criado_em FROM aparelhos WHERE id = ?').bind(m[1]).first();
+    if (!alvo) throw new Recusa(404, 'Aparelho não encontrado.');
+    if (m[2] && metodo === 'POST') {
+      if (alvo.situacao !== 'pendente' || Date.now() - Date.parse(alvo.criado_em) > HORAS_PENDENTE * 3600e3) throw new Recusa(409, 'Esse pedido de acesso não está mais esperando.');
+      const t = agora();
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE aparelhos SET situacao = 'liberado', liberado_em = ?, liberado_por = ?, usado_em = ? WHERE id = ?`).bind(t, aparelho.nome, t, alvo.id),
+        registro(env, aparelho.nome, 'aparelho liberado', alvo.nome),
+      ]);
+      return json({ ok: true });
+    }
+    if (!m[2] && metodo === 'DELETE') {
+      if (alvo.situacao === 'liberado') {
+        const outros = await env.DB.prepare(`SELECT COUNT(*) AS n FROM aparelhos WHERE situacao = 'liberado' AND id != ?`).bind(alvo.id).first();
+        if (!outros.n) throw new Recusa(409, 'Este é o único aparelho liberado. Libere outro antes de tirar o acesso deste.');
+      }
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE aparelhos SET situacao = 'bloqueado' WHERE id = ?`).bind(alvo.id),
+        registro(env, aparelho.nome, 'acesso retirado', alvo.nome),
+      ]);
+      return json({ ok: true }, 200, alvo.id === aparelho.id ? { 'Set-Cookie': cookieAparelho(request, '') } : {});
+    }
+  }
+  throw new Recusa(404, 'Não encontrado.');
+}
+
+async function rotear(request, env, ctx) {
+  const url = new URL(request.url);
+  const caminho = url.pathname, metodo = request.method;
+  if (caminho.startsWith('/api/')) {
+    if (metodo === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: { ...cors(request, env), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
+    }
+    if (caminho === '/api/catalogo' && metodo === 'GET') return catalogo(request, env);
+    const m = caminho.match(/^\/api\/foto\/([a-f0-9]{24})(?:\.(?:webp|jpg|png))?$/);
+    if (m && (metodo === 'GET' || metodo === 'HEAD')) return foto(env, m[1]);
+    if (caminho === '/api/pedidos' && metodo === 'POST') return criarPedido(request, env);
+    throw new Recusa(404, 'Não encontrado.');
+  }
+  if (caminho.startsWith('/painel/api/')) return painel(request, env, ctx, caminho.slice('/painel/api/'.length), metodo);
+  if (caminho === '/') return Response.redirect(`${url.origin}/painel/`, 302);
+  return new Response('Não encontrado.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await rotear(request, env, ctx);
+    } catch (err) {
+      const publico = new URL(request.url).pathname.startsWith('/api/') ? cors(request, env) : {};
+      if (err instanceof Recusa) return json({ erro: err.message }, err.status, publico);
+      console.error(JSON.stringify({ message: 'erro no servidor dos kits', error: err instanceof Error ? err.message : String(err), path: new URL(request.url).pathname, method: request.method }));
+      return json({ erro: 'Não deu certo agora. Tente de novo em instantes.' }, 500, publico);
+    }
+  },
+};

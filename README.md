@@ -1,8 +1,27 @@
-# kits.bloomingclub.com.br · loja de kits de presente da Blooming
+# Loja de kits de presente da Blooming
 
-Loja de kits separada do App Gestão (decisão do Adriano, 02/12). Veio do ramo kits-loja do controle-producao (commit e5395bb). O catálogo continua sendo lido do Firebase do app (coleção catalogo, só leitura); preço sempre do catálogo e do regras-kit.js.
+Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais do sistema de gestão: o catálogo, as fotos dos kits e os pedidos ficam num servidor próprio no Cloudflare (decisão do Adriano, 12/12/2026).
 
-- Em construção: senha na entrada (bloco "Entrada" no index.html) e `KITS_EM_CONSTRUCAO = true` no config.js, que não grava os pedidos de WhatsApp no app (evita lead de teste).
-- Abrir ao público: tirar o bloco da senha (head e fim do body), `KITS_EM_CONSTRUCAO = false`, e decidir se o noindex sai.
-- regras-kit.js e config.js são cópias do app: mudou lá (preço, taxa, WhatsApp), copiar para cá.
-- O main publica na hora pelo GitHub Pages. Voltar atrás: reverter o commit.
+## Como funciona
+- **Kits prontos**: cada kit tem a foto principal e o preço que o Adriano define. O cliente escolhe o kit, pode retirar ou incluir só o que o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp.
+- **Preço**: preço do kit, menos o preço avulso de cada item retirado, mais o preço avulso de cada item incluído. A conta está em `regras.js`, um arquivo só para a loja e para o servidor.
+- **Painel dos kits** (https://kits.cafes-a81.workers.dev/painel/): onde a equipe cadastra kits, produtos, fotos e preços e vê os pedidos. Sem senha: cada aparelho pede acesso uma vez e alguém já liberado aprova pelo código.
+
+## O que tem aqui
+| Onde | O quê |
+|---|---|
+| `index.html`, `kit.css`, `kit.js` | A loja (vitrine + página do kit + cartão e entrega + fechamento). Publicada pelo GitHub Pages a cada commit no `main`. |
+| `loja.js` | Configuração da loja: endereço do servidor, WhatsApp, prazo de montagem, janelas de entrega, fotos da vitrine. |
+| `regras.js` | Regra de preço e moagens. Usado pela loja e pelo servidor. |
+| `img/` | Fotos da vitrine (`F0000.webp`, do Banco da Fábrica) e fotos de produto sem fundo (`recortes/`). As fotos dos kits não ficam aqui: sobem pelo painel. |
+| `servidor/` | Servidor no Cloudflare (Worker `kits` + banco D1 `kits`): `src/index.js` (catálogo, fotos, pedidos, painel), `publico/painel/` (telas do painel), `migracoes/` (estrutura do banco), `teste/` (conferência da regra de preço). Publicado pelo Cloudflare a cada commit no `main` que mexe em `servidor/` ou em `regras.js`. |
+
+## Em construção
+- Senha na entrada da loja (bloco "Entrada" no `index.html`; só esconde a página, o código é público), `noindex`, e os pedidos feitos agora entram no painel marcados como teste (`emConstrucao: true` no `loja.js`).
+- Abrir ao público: tirar os dois blocos da senha do `index.html` (no `head` e no fim do `body`), pôr `emConstrucao: false` no `loja.js` e decidir se o `noindex` sai.
+
+## Mexer e voltar atrás
+- Loja: commit no `main` publica em cerca de um minuto. Voltar: reverter o commit.
+- Servidor: `cd servidor && npm install && npx wrangler dev` roda no computador com um banco de teste; `npm run teste` confere a regra de preço. Voltar uma versão publicada: painel do Cloudflare > Workers > kits > Deployments > Rollback, ou reverter o commit.
+- Banco: o D1 volta a qualquer minuto dos últimos 7 dias no plano gratuito do Cloudflare, 30 no pago (Time Travel), e a tabela `historico` registra quem mudou preço, kit e acesso. Mudança de estrutura entra como arquivo novo em `servidor/migracoes/`, aplicada pelo Claude.
+- Segredo nenhum fica neste repositório (ele é público).

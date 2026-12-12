@@ -1,0 +1,36 @@
+// Servidor da loja de kits (Cloudflare Workers): catálogo, fotos, pedidos e o Painel dos kits.
+// No ar em https://kits.cafes-a81.workers.dev (painel em /painel/). Publicado pelo Cloudflare a cada commit no main
+// que mexe em servidor/ ou em regras.js. Segredo nenhum fica aqui.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kits",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Painel: arquivos estáticos de publico/. O que começa com /api/ ou /painel/api/ vai sempre para o código.
+  "assets": {
+    "directory": "./publico",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*", "/painel/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kits",
+      "database_id": "74410078-6497-42ef-ab86-752338721727",
+      "migrations_dir": "migracoes"
+    }
+  ],
+  "vars": {
+    // Endereço da loja: único site que pode ler o catálogo e mandar pedidos pelo navegador.
+    "LOJA_URL": "https://kits.bloomingclub.com.br"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  }
+}

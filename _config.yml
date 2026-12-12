@@ -1,0 +1,5 @@
+# GitHub Pages publica a loja a partir da raiz deste repositório.
+# A pasta servidor/ é o servidor dos kits (Cloudflare) e não faz parte do site.
+exclude:
+  - servidor
+  - README.md

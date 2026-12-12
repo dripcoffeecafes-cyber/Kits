@@ -1,0 +1,13 @@
+{
+  "name": "kits-servidor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "teste": "node --test teste/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

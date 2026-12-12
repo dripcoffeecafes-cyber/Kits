@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Painel dos kits · Blooming Club</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1D1D1B">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icone-180.png">
+  <link rel="preload" href="fontes/archivo-variavel-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="painel.css">
+</head>
+<body>
+  <!-- Abrindo -->
+  <div id="telaCarregando" class="tela-centro" role="status">
+    <img class="marca" src="logo.svg" alt="Blooming Club" width="150" height="100">
+    <p class="muted">Abrindo o painel…</p>
+  </div>
+
+  <!-- Aparelho sem acesso ou esperando liberação -->
+  <main id="telaEntrada" class="tela-centro" hidden>
+    <img class="marca" src="logo.svg" alt="Blooming Club" width="150" height="100">
+    <h1>Painel dos kits</h1>
+
+    <form id="formAcesso" class="entrada-caixa" hidden novalidate>
+      <p>Este aparelho ainda não tem acesso. Dê um nome a ele e peça a liberação.</p>
+      <label class="campo"><span>Nome do aparelho</span>
+        <input name="nome" maxlength="40" placeholder="Celular do Adriano" autocomplete="off" required>
+      </label>
+      <p class="erro" id="erroAcesso" role="alert"></p>
+      <button class="btn btn-cheio btn-bloco" type="submit">Pedir acesso</button>
+    </form>
+
+    <div id="esperando" class="entrada-caixa" hidden>
+      <p>Pedido de acesso de <b id="esperandoNome"></b>.</p>
+      <p class="rotulo">Código deste aparelho</p>
+      <p class="codigo" id="codigo"></p>
+      <p>Passe o código para quem já usa o painel liberar em <b>Ajustes</b>. No primeiro acesso, mande o código para o Claude no chat.</p>
+      <p class="muted">Esta tela abre sozinha assim que o acesso for liberado.</p>
+      <button class="btn-texto" id="outroNome" type="button">Pedir de novo com outro nome</button>
+    </div>
+  </main>
+
+  <!-- Painel -->
+  <div id="app" hidden>
+    <header class="topo">
+      <h1 id="titulo">Kits</h1>
+      <a id="verLoja" class="topo-link" target="_blank" rel="noopener">Ver a loja</a>
+    </header>
+
+    <main class="conteudo">
+      <section id="abaKits" class="aba" aria-labelledby="titulo"></section>
+      <section id="abaProdutos" class="aba" hidden></section>
+      <section id="abaPedidos" class="aba" hidden></section>
+      <section id="abaAjustes" class="aba" hidden></section>
+    </main>
+
+    <nav class="abas" aria-label="Áreas do painel">
+      <button type="button" data-aba="kits" class="on">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM2.5 5.5h19V9h-19zM12 5.5V20M12 5.5c-1.4-3-5-3-5-1s2.5 1 5 1Zm0 0c1.4-3 5-3 5-1s-2.5 1-5 1Z"/></svg>
+        <span>Kits</span>
+      </button>
+      <button type="button" data-aba="produtos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h11v6.5A4.5 4.5 0 0 1 11.500 20h-2A4.5 4.5 0 0 1 5 15.500ZM16 10.500h1.800a2.200 2.200 0 0 1 0 4.400H16M8 4.500v2M11 3.500v3M14 4.500v2"/></svg>
+        <span>Produtos</span>
+      </button>
+      <button type="button" data-aba="pedidos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>
+        <span>Pedidos</span><i class="abas-n" id="nPedidos" hidden></i>
+      </button>
+      <button type="button" data-aba="ajustes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.500v2.200M12 18.300v2.200M3.500 12h2.200M18.300 12h2.200M6 6l1.600 1.600M16.400 16.400 18 18M6 18l1.600-1.600M16.400 7.600 18 6"/></svg>
+        <span>Ajustes</span><i class="abas-n" id="nAparelhos" hidden></i>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Cadastro do kit -->
+  <dialog id="dlgKit" class="folha" aria-labelledby="kitTitulo">
+    <form id="formKit" novalidate>
+      <header class="folha-topo">
+        <button type="button" class="fechar" data-fechar aria-label="Fechar sem salvar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <h2 id="kitTitulo">Novo kit</h2>
+        <button class="btn btn-cheio" type="submit" id="salvarKit">Salvar</button>
+      </header>
+      <div class="folha-corpo">
+        <button type="button" class="foto-grande" id="kitFoto" aria-label="Escolher a foto principal do kit">
+          <img id="kitFotoImg" alt="" hidden>
+          <span class="foto-vazia" id="kitFotoVazia">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.500-2h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.200"/></svg>
+            <span>Toque para escolher a foto principal do kit</span>
+          </span>
+          <span class="foto-trocar" id="kitFotoTrocar" hidden>Trocar a foto</span>
+        </button>
+        <p class="muted centro">A vitrine mostra a foto em pé (3 por 4), como neste quadro. Na página do kit ela aparece inteira.</p>
+
+        <label class="campo"><span>Nome do kit</span>
+          <input name="nome" maxlength="80" autocomplete="off" required>
+        </label>
+        <label class="campo"><span>Descrição</span>
+          <textarea name="texto" rows="3" maxlength="600" placeholder="O que é o kit e para quem é o presente"></textarea>
+        </label>
+        <div class="duas">
+          <label class="campo"><span>Preço do kit</span>
+            <span class="com-prefixo"><i>R$</i><input name="preco" inputmode="decimal" placeholder="0,00" autocomplete="off"></span>
+          </label>
+          <label class="campo"><span>Moagem sugerida dos cafés</span>
+            <select name="moagem"></select>
+          </label>
+        </div>
+        <label class="troca">
+          <input type="checkbox" name="naLoja">
+          <span class="trilho" aria-hidden="true"></span>
+          <span class="troca-texto"><b>Aparece na loja</b><small id="kitFalta"></small></span>
+        </label>
+
+        <section class="bloco">
+          <h3>O que vem no kit</h3>
+          <p class="muted">Marque <b>pode retirar</b> nos itens que o cliente pode tirar. Cada unidade tirada desconta o preço avulso do produto.</p>
+          <ul id="kitItens" class="linhas"></ul>
+          <button type="button" class="btn" data-acao="escolher-item">+ Produto do kit</button>
+        </section>
+
+        <section class="bloco">
+          <h3>O cliente pode incluir</h3>
+          <p class="muted">Produtos que o cliente pode acrescentar ao kit. Cada unidade soma o preço avulso do produto.</p>
+          <ul id="kitOpcionais" class="linhas"></ul>
+          <button type="button" class="btn" data-acao="escolher-opcional">+ Opcional</button>
+        </section>
+
+        <p class="erro" id="erroKit" role="alert"></p>
+        <button type="button" class="btn-texto perigo" id="excluirKit" hidden>Excluir este kit</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cadastro do produto -->
+  <dialog id="dlgProduto" class="folha" aria-labelledby="produtoTitulo">
+    <form id="formProduto" novalidate>
+      <header class="folha-topo">
+        <button type="button" class="fechar" data-fechar aria-label="Fechar sem salvar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <h2 id="produtoTitulo">Novo produto</h2>
+        <button class="btn btn-cheio" type="submit" id="salvarProduto">Salvar</button>
+      </header>
+      <div class="folha-corpo">
+        <button type="button" class="foto-pequena" id="produtoFoto" aria-label="Escolher a foto do produto">
+          <img id="produtoFotoImg" alt="" hidden>
+          <span class="foto-vazia" id="produtoFotoVazia">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.500-2h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.200"/></svg>
+            <span>Foto (opcional)</span>
+          </span>
+        </button>
+        <label class="campo"><span>Nome do produto</span>
+          <input name="nome" maxlength="80" autocomplete="off" required>
+        </label>
+        <div class="duas">
+          <label class="campo"><span>Categoria</span>
+            <select name="categoria"></select>
+          </label>
+          <label class="campo"><span>Preço avulso</span>
+            <span class="com-prefixo"><i>R$</i><input name="preco" inputmode="decimal" placeholder="0,00" autocomplete="off"></span>
+          </label>
+        </div>
+        <p class="muted">O preço avulso vale quando o cliente inclui ou retira este produto de um kit. Sem preço, o produto só aparece na lista do que vem no kit.</p>
+        <label class="troca" id="produtoMoagemLinha">
+          <input type="checkbox" name="moagem">
+          <span class="trilho" aria-hidden="true"></span>
+          <span class="troca-texto"><b>O cliente escolhe a moagem</b><small>Para café em pacote. Drip Coffee já vem moído.</small></span>
+        </label>
+        <p class="erro" id="erroProduto" role="alert"></p>
+        <button type="button" class="btn-texto perigo" id="excluirProduto" hidden>Excluir este produto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Escolher produto para o kit -->
+  <dialog id="dlgEscolher" class="folha" aria-labelledby="escolherTitulo">
+    <header class="folha-topo">
+      <button type="button" class="fechar" data-fechar aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 id="escolherTitulo">Escolher produto</h2>
+      <button type="button" class="btn" data-acao="novo-produto-kit">+ Novo</button>
+    </header>
+    <div class="folha-corpo">
+      <label class="campo"><span>Procurar</span>
+        <input id="escolherBusca" type="search" autocomplete="off" placeholder="Nome do produto">
+      </label>
+      <div id="escolherLista"></div>
+    </div>
+  </dialog>
+
+  <div id="aviso" class="aviso" role="status" hidden></div>
+  <input type="file" id="arquivoFoto" accept="image/*" hidden>
+  <script type="module" src="painel.js"></script>
+</body>
+</html>

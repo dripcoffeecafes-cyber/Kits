@@ -1,0 +1,671 @@
+// Painel dos kits: a equipe cadastra os kits prontos (foto principal, preço, o que vem, o que o cliente
+// pode retirar ou incluir), os produtos e vê os pedidos que a loja mandou. Fala só com /painel/api/.
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const dinheiro = centavos => brl.format((Number(centavos) || 0) / 100);
+const campoPreco = centavos => (centavos ? (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+// "189,90", "189.9", "1.234,56" ou "1234" viram centavos
+function lerPreco(txt) {
+  const s = String(txt ?? '').replace(/[^\d.,]/g, '');
+  if (!s) return 0;
+  const sep = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+  let inteiro = s, dec = '';
+  if (sep >= 0 && s.length - sep - 1 <= 2) { inteiro = s.slice(0, sep); dec = s.slice(sep + 1); }
+  return Math.round(Number(`${inteiro.replace(/[.,]/g, '') || 0}.${(dec + '00').slice(0, 2)}`) * 100);
+}
+const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+const novoId = () => crypto.randomUUID();
+const ICONE_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const ICONE_FOTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+
+const E = { dados: null, aba: 'kits', kit: null, produto: null, escolher: null, mudou: false };
+
+// ---------------- Servidor ----------------
+class SemAcesso extends Error {}
+async function api(metodo, rota, corpo, cabecalhos = {}) {
+  const arquivo = corpo instanceof Blob;
+  let r;
+  try {
+    r = await fetch(`api/${rota}`, {
+      method: metodo,
+      credentials: 'same-origin',
+      headers: { 'X-Painel': '1', ...(corpo !== undefined && !arquivo ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
+      body: corpo === undefined ? undefined : arquivo ? corpo : JSON.stringify(corpo),
+    });
+  } catch {
+    throw new Error('Sem conexão com a internet. Tente de novo.');
+  }
+  let dados = null;
+  try { dados = await r.json(); } catch { /* resposta sem corpo */ }
+  if (r.status === 401) { await mostrarEntrada(); throw new SemAcesso('Este aparelho não tem acesso ao painel.'); }
+  if (!r.ok) throw new Error(dados?.erro || 'Não deu certo agora. Tente de novo em instantes.');
+  return dados;
+}
+
+// ---------------- Aviso ----------------
+// Folhas abertas, na ordem em que abriram. O aviso entra na de cima (uma folha aberta cobre o resto da página).
+const pilha = [];
+function abrirFolha(dlg) {
+  dlg.showModal();
+  pilha.push(dlg);
+  dlg.scrollTop = 0;
+}
+let timerAviso;
+function aviso(texto, { erro = false, acao = null } = {}) {
+  const el = $('#aviso');
+  (pilha.at(-1) || document.body).appendChild(el);
+  el.className = `aviso${erro ? ' erro-aviso' : ''}`;
+  el.innerHTML = `<span>${esc(texto)}</span>${acao ? `<button type="button">${esc(acao.texto)}</button>` : ''}`;
+  if (acao) el.querySelector('button').onclick = () => { el.hidden = true; acao.fn(); };
+  el.hidden = false;
+  clearTimeout(timerAviso);
+  timerAviso = setTimeout(() => { el.hidden = true; }, erro || acao ? 6000 : 2600);
+}
+const falhou = err => { if (!(err instanceof SemAcesso)) aviso(err.message || 'Não deu certo agora.', { erro: true }); };
+// Botão de duas etapas, no lugar da janela "tem certeza?": o primeiro toque pede o segundo
+function confirmarNoBotao(botao, textoConfirma) {
+  if (botao.dataset.confirma === '1') { delete botao.dataset.confirma; clearTimeout(botao._timer); botao.textContent = botao.dataset.texto; return true; }
+  botao.dataset.confirma = '1';
+  botao.dataset.texto = botao.textContent;
+  botao.textContent = textoConfirma;
+  botao._timer = setTimeout(() => { delete botao.dataset.confirma; botao.textContent = botao.dataset.texto; }, 4500);
+  return false;
+}
+
+// ---------------- Entrada (aparelho) ----------------
+let timerEspera;
+function mostrarTela(id) {
+  for (const t of ['telaCarregando', 'telaEntrada', 'app']) $(`#${t}`).hidden = t !== id;
+}
+async function mostrarEntrada(sessao) {
+  clearTimeout(timerEspera);
+  $$('dialog[open]').forEach(d => d.close());
+  let s = sessao;
+  if (!s) { try { s = await (await fetch('api/sessao', { credentials: 'same-origin' })).json(); } catch { s = { situacao: 'sem' }; } }
+  if (s.situacao === 'liberado') return abrirPainel();
+  mostrarTela('telaEntrada');
+  $('#formAcesso').hidden = s.situacao === 'pendente';
+  $('#esperando').hidden = s.situacao !== 'pendente';
+  if (s.situacao === 'pendente') {
+    $('#esperandoNome').textContent = s.nome;
+    $('#codigo').textContent = s.codigo;
+    timerEspera = setTimeout(() => mostrarEntrada(), 4000);
+  }
+}
+$('#formAcesso').addEventListener('submit', async e => {
+  e.preventDefault();
+  const erro = $('#erroAcesso');
+  erro.textContent = '';
+  const nome = e.target.nome.value.trim();
+  if (nome.length < 2) { erro.textContent = 'Dê um nome para este aparelho. Exemplo: Celular do Adriano.'; e.target.nome.focus(); return; }
+  const botao = e.target.querySelector('button');
+  botao.disabled = true;
+  try {
+    const r = await fetch('api/aparelhos', { method: 'POST', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ nome }) });
+    const dados = await r.json();
+    if (!r.ok) throw new Error(dados.erro);
+    await mostrarEntrada(dados);
+  } catch (err) {
+    erro.textContent = err.message || 'Não deu certo agora. Tente de novo.';
+  }
+  botao.disabled = false;
+});
+$('#outroNome').addEventListener('click', () => {
+  clearTimeout(timerEspera);
+  $('#esperando').hidden = true;
+  $('#formAcesso').hidden = false;
+  $('#formAcesso').nome.focus();
+});
+
+// ---------------- Painel ----------------
+async function abrirPainel() {
+  mostrarTela('telaCarregando');
+  try { await carregar(); } catch (err) { if (!(err instanceof SemAcesso)) { mostrarTela('telaCarregando'); $('#telaCarregando p').textContent = `${err.message} Recarregue a página.`; } return; }
+  mostrarTela('app');
+  irPara(E.aba);
+}
+async function carregar() {
+  E.dados = await api('GET', 'dados');
+  $('#verLoja').href = E.dados.loja;
+  renderTudo();
+}
+function renderTudo() {
+  renderKits(); renderProdutos(); renderPedidos(); renderAjustes();
+  const novos = E.dados.pedidos.filter(p => p.situacao === 'novo' && !p.teste).length;
+  $('#nPedidos').hidden = !novos; $('#nPedidos').textContent = novos;
+  const pend = E.dados.aparelhos.filter(a => a.situacao === 'pendente').length;
+  $('#nAparelhos').hidden = !pend; $('#nAparelhos').textContent = pend;
+}
+const TITULOS = { kits: 'Kits', produtos: 'Produtos', pedidos: 'Pedidos', ajustes: 'Ajustes' };
+function irPara(aba) {
+  E.aba = aba;
+  $('#titulo').textContent = TITULOS[aba];
+  for (const a of Object.keys(TITULOS)) $(`#aba${a[0].toUpperCase()}${a.slice(1)}`).hidden = a !== aba;
+  $$('.abas button').forEach(b => { const on = b.dataset.aba === aba; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  window.scrollTo(0, 0);
+  if (aba === 'pedidos' || aba === 'ajustes') carregar().catch(falhou);   // o que chega de fora: sempre o mais novo
+}
+$('.abas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) irPara(b.dataset.aba); });
+
+const produto = id => E.dados.produtos.find(p => p.id === id);
+const mini = (url, nome) => (url ? `<img class="mini" src="${esc(url)}" alt="" loading="lazy">` : `<span class="mini" aria-hidden="true">${esc((nome || '?').trim().charAt(0).toUpperCase())}</span>`);
+
+// ---------------- Kits ----------------
+// O que falta para o kit aparecer na loja
+function faltaNoKit(k) {
+  const falta = [];
+  if (!k.foto) falta.push('a foto');
+  if (!(k.preco > 0)) falta.push('o preço');
+  return falta;
+}
+function seloKit(k) {
+  const falta = faltaNoKit(k);
+  if (falta.length) return `<span class="selo selo-falta">Falta ${esc(falta.join(' e '))}</span>`;
+  return k.naLoja ? '<span class="selo selo-ok">Na loja</span>' : '<span class="selo">Desligado</span>';
+}
+function renderKits() {
+  const kits = E.dados.kits;
+  const lista = kits.length ? `<ul class="kits">${kits.map((k, n) => {
+    const saem = k.itens.filter(i => i.retiravel).length, entram = k.opcionais.length;
+    return `
+    <li class="kit-linha" data-id="${esc(k.id)}">
+      <button type="button" class="kit-abrir" data-acao="abrir-kit">
+        <span class="kit-foto">${k.fotoUrl ? `<img src="${esc(k.fotoUrl)}" alt="" loading="lazy">` : ICONE_FOTO}</span>
+        <span class="kit-info">
+          <b>${esc(k.nome)}</b>
+          <span class="preco ${k.preco ? '' : 'sem'}">${k.preco ? dinheiro(k.preco) : 'Sem preço'}</span>
+          <span class="kit-meta">${k.itens.length} ${k.itens.length === 1 ? 'item' : 'itens'}${saem ? ` · ${saem} ${saem === 1 ? 'pode sair' : 'podem sair'}` : ''}${entram ? ` · ${entram} ${entram === 1 ? 'opcional' : 'opcionais'}` : ''}</span>
+          ${seloKit(k)}
+        </span>
+      </button>
+      <span class="kit-ordem">
+        <button type="button" data-acao="subir" aria-label="Subir ${esc(k.nome)} na loja" ${n === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>
+        <button type="button" data-acao="descer" aria-label="Descer ${esc(k.nome)} na loja" ${n === kits.length - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg></button>
+      </span>
+    </li>`; }).join('')}</ul>`
+    : '<div class="vazio"><b>Nenhum kit ainda</b>Cadastre o primeiro kit: foto principal, preço e o que vem nele.</div>';
+  $('#abaKits').innerHTML = `
+    <div class="lista-topo">
+      <p class="muted">A loja mostra os kits ligados, com foto e preço, nesta ordem.</p>
+      <button type="button" class="btn btn-cheio" data-acao="novo-kit">+ Kit</button>
+    </div>${lista}`;
+}
+$('#abaKits').addEventListener('click', async e => {
+  const alvo = e.target.closest('[data-acao]');
+  if (!alvo) return;
+  const id = alvo.closest('[data-id]')?.dataset.id;
+  if (alvo.dataset.acao === 'novo-kit') abrirKit(null);
+  else if (alvo.dataset.acao === 'abrir-kit') abrirKit(E.dados.kits.find(k => k.id === id));
+  else if (alvo.dataset.acao === 'subir' || alvo.dataset.acao === 'descer') {
+    const kits = E.dados.kits, i = kits.findIndex(k => k.id === id), j = i + (alvo.dataset.acao === 'subir' ? -1 : 1);
+    if (i < 0 || j < 0 || j >= kits.length) return;
+    [kits[i], kits[j]] = [kits[j], kits[i]];
+    renderKits();
+    try { await api('POST', 'kits/ordem', { ids: kits.map(k => k.id) }); } catch (err) { falhou(err); carregar().catch(() => {}); }
+  }
+});
+
+const dlgKit = $('#dlgKit'), formKit = $('#formKit');
+function abrirKit(k) {
+  E.kit = k
+    ? { id: k.id, foto: k.foto, fotoUrl: k.fotoUrl, itens: k.itens.map(i => ({ ...i })), opcionais: k.opcionais.map(o => ({ ...o })) }
+    : { id: null, foto: '', fotoUrl: '', itens: [], opcionais: [] };
+  E.mudou = false;
+  $('#kitTitulo').textContent = k ? k.nome : 'Novo kit';
+  formKit.nome.value = k?.nome || '';
+  formKit.texto.value = k?.texto || '';
+  formKit.preco.value = campoPreco(k?.preco);
+  formKit.moagem.innerHTML = `<option value="">Padrão da loja (média)</option>${E.dados.moagens.map(m => `<option value="${esc(m.nome)}">${esc(m.nome)}</option>`).join('')}`;
+  formKit.moagem.value = k?.moagem || '';
+  formKit.naLoja.checked = k ? k.naLoja : true;
+  $('#erroKit').textContent = '';
+  $('#excluirKit').hidden = !k;
+  renderFotoKit(); renderLinhasKit(); renderFaltaKit();
+  abrirFolha(dlgKit);
+}
+function renderFotoKit() {
+  const tem = !!E.kit.fotoUrl;
+  $('#kitFotoImg').hidden = !tem;
+  if (tem) $('#kitFotoImg').src = E.kit.fotoUrl;
+  $('#kitFotoVazia').hidden = tem;
+  $('#kitFotoTrocar').hidden = !tem;
+}
+function renderFaltaKit() {
+  const falta = faltaNoKit({ foto: E.kit.foto, preco: lerPreco(formKit.preco.value) });
+  const el = $('#kitFalta');
+  el.classList.toggle('atencao', falta.length > 0);
+  el.textContent = falta.length ? `Só aparece quando tiver ${falta.join(' e ')}.` : 'Com foto e preço, o kit entra na loja ao salvar.';
+}
+function contador(qtd, min, max, rotulo = '') {
+  return `<span class="contador">${rotulo ? `<small>${esc(rotulo)}</small>` : ''}
+    <button type="button" data-passo="-1" aria-label="Menos um" ${qtd <= min ? 'disabled' : ''}>−</button>
+    <b>${qtd}</b>
+    <button type="button" data-passo="1" aria-label="Mais um" ${qtd >= max ? 'disabled' : ''}>+</button></span>`;
+}
+function renderLinhasKit() {
+  $('#kitItens').innerHTML = E.kit.itens.map(i => {
+    const p = produto(i.produto);
+    if (!p) return '';
+    const nota = !i.retiravel ? '' : p.preco ? `<small>Cada unidade tirada desconta ${dinheiro(p.preco)}.</small>` : '<small class="atencao">Falta o preço avulso do produto: o cliente ainda não consegue retirar.</small>';
+    return `<li class="linha-kit" data-produto="${esc(p.id)}" data-lista="itens">
+      ${mini(p.fotoUrl, p.nome)}
+      <span class="linha-nome">${esc(p.nome)}<small>${esc(p.categoria)}</small></span>
+      ${contador(i.qtd, 1, 99)}
+      <button type="button" class="tirar" data-acao="tirar-linha" aria-label="Tirar ${esc(p.nome)} do kit">${ICONE_X}</button>
+      <label class="marcar"><input type="checkbox" data-acao="retiravel" ${i.retiravel ? 'checked' : ''}><span class="marcar-texto">O cliente pode retirar${nota}</span></label>
+    </li>`;
+  }).join('');
+  $('#kitOpcionais').innerHTML = E.kit.opcionais.map(o => {
+    const p = produto(o.produto);
+    if (!p) return '';
+    return `<li class="linha-kit" data-produto="${esc(p.id)}" data-lista="opcionais">
+      ${mini(p.fotoUrl, p.nome)}
+      <span class="linha-nome">${esc(p.nome)}${p.preco ? `<small>soma ${dinheiro(p.preco)} por unidade</small>` : '<small class="atencao">falta o preço avulso: ainda não aparece para o cliente</small>'}</span>
+      ${contador(o.max, 1, 99, 'até')}
+      <button type="button" class="tirar" data-acao="tirar-linha" aria-label="Tirar ${esc(p.nome)} dos opcionais">${ICONE_X}</button>
+    </li>`;
+  }).join('');
+}
+formKit.addEventListener('input', () => { E.mudou = true; renderFaltaKit(); });
+formKit.addEventListener('click', e => {
+  const linha = e.target.closest('[data-produto]');
+  if (linha) {
+    const lista = E.kit[linha.dataset.lista], item = lista.find(x => x.produto === linha.dataset.produto);
+    const passo = e.target.closest('[data-passo]');
+    if (passo && item) {
+      const campo = linha.dataset.lista === 'itens' ? 'qtd' : 'max';
+      item[campo] = Math.min(99, Math.max(1, item[campo] + Number(passo.dataset.passo)));
+      E.mudou = true; renderLinhasKit(); return;
+    }
+    if (e.target.closest('[data-acao="tirar-linha"]')) {
+      lista.splice(lista.indexOf(item), 1);
+      E.mudou = true; renderLinhasKit(); return;
+    }
+    if (e.target.matches('[data-acao="retiravel"]') && item) {
+      item.retiravel = e.target.checked;
+      E.mudou = true; renderLinhasKit(); return;
+    }
+  }
+  const acao = e.target.closest('[data-acao]')?.dataset.acao;
+  if (acao === 'escolher-item') abrirEscolher('itens');
+  else if (acao === 'escolher-opcional') abrirEscolher('opcionais');
+});
+$('#kitFoto').addEventListener('click', () => escolherFoto(1600, $('#kitFoto'), f => { E.kit.foto = f.id; E.kit.fotoUrl = f.url; E.mudou = true; renderFotoKit(); renderFaltaKit(); }));
+
+formKit.addEventListener('submit', async e => {
+  e.preventDefault();
+  const erro = $('#erroKit');
+  erro.textContent = '';
+  const nome = formKit.nome.value.trim();
+  if (!nome) { erro.textContent = 'Digite o nome do kit.'; formKit.nome.focus(); return; }
+  const corpo = {
+    nome, texto: formKit.texto.value.trim(), preco: lerPreco(formKit.preco.value), foto: E.kit.foto || null,
+    moagem: formKit.moagem.value, naLoja: formKit.naLoja.checked, itens: E.kit.itens, opcionais: E.kit.opcionais,
+  };
+  const botao = $('#salvarKit');
+  botao.disabled = true;
+  try {
+    if (E.kit.id) await api('PUT', `kits/${E.kit.id}`, corpo); else await api('POST', 'kits', corpo);
+    E.mudou = false;
+    dlgKit.close();
+    await carregar();
+    const falta = faltaNoKit(corpo);
+    aviso(falta.length ? `${nome} salvo. Falta ${falta.join(' e ')} para aparecer na loja.` : corpo.naLoja ? `${nome} salvo e na loja.` : `${nome} salvo (desligado da loja).`);
+  } catch (err) {
+    if (!(err instanceof SemAcesso)) erro.textContent = err.message;
+  }
+  botao.disabled = false;
+});
+$('#excluirKit').addEventListener('click', async e => {
+  if (!confirmarNoBotao(e.currentTarget, 'Toque de novo para excluir')) return;
+  try {
+    await api('DELETE', `kits/${E.kit.id}`);
+    E.mudou = false; dlgKit.close(); await carregar(); aviso('Kit excluído.');
+  } catch (err) { falhou(err); }
+});
+
+// ---------------- Escolher produto para o kit ----------------
+const dlgEscolher = $('#dlgEscolher');
+function abrirEscolher(lista) {
+  E.escolher = lista;
+  $('#escolherTitulo').textContent = lista === 'itens' ? 'Produto do kit' : 'Opcional do kit';
+  $('#escolherBusca').value = '';
+  renderEscolher();
+  abrirFolha(dlgEscolher);
+}
+function renderEscolher() {
+  const busca = $('#escolherBusca').value.trim().toLowerCase();
+  const ja = new Set(E.kit[E.escolher].map(x => x.produto));
+  const grupos = E.dados.categorias.map(cat => {
+    const ps = E.dados.produtos.filter(p => p.categoria === cat && (!busca || p.nome.toLowerCase().includes(busca))).sort(porNome);
+    if (!ps.length) return '';
+    return `<h3 class="cat-titulo">${esc(cat)}</h3><div class="escolher-grupo">${ps.map(p => `
+      <button type="button" class="escolher-linha" data-id="${esc(p.id)}" ${ja.has(p.id) ? 'disabled' : ''}>
+        ${mini(p.fotoUrl, p.nome)}
+        <span class="linha-nome">${esc(p.nome)}<small>${ja.has(p.id) ? 'já está na lista' : p.preco ? dinheiro(p.preco) : 'sem preço avulso'}</small></span>
+      </button>`).join('')}</div>`;
+  }).join('');
+  $('#escolherLista').innerHTML = grupos || `<div class="vazio"><b>${busca ? 'Nada encontrado' : 'Nenhum produto cadastrado'}</b>Toque em + Novo para cadastrar um produto.</div>`;
+}
+$('#escolherBusca').addEventListener('input', renderEscolher);
+dlgEscolher.addEventListener('click', e => {
+  if (e.target.closest('[data-acao="novo-produto-kit"]')) { abrirProduto(null, { paraOKit: true }); return; }
+  const b = e.target.closest('.escolher-linha');
+  if (!b) return;
+  adicionarAoKit(b.dataset.id);
+  dlgEscolher.close();
+});
+function adicionarAoKit(id) {
+  if (E.escolher === 'itens') E.kit.itens.push({ produto: id, qtd: 1, retiravel: false });
+  else E.kit.opcionais.push({ produto: id, max: 1 });
+  E.mudou = true;
+  renderLinhasKit();
+}
+
+// ---------------- Produtos ----------------
+function usoDoProduto(id) {
+  return E.dados.kits.filter(k => k.itens.some(i => i.produto === id) || k.opcionais.some(o => o.produto === id)).length;
+}
+function renderProdutos() {
+  const ps = E.dados.produtos;
+  const grupos = E.dados.categorias.map(cat => {
+    const lista = ps.filter(p => p.categoria === cat).sort(porNome);
+    if (!lista.length) return '';
+    return `<h3 class="cat-titulo">${esc(cat)}</h3><ul class="linhas">${lista.map(p => {
+      const uso = usoDoProduto(p.id);
+      return `<li data-id="${esc(p.id)}">
+        <button type="button" class="prod-abrir" data-acao="abrir-produto">
+          ${mini(p.fotoUrl, p.nome)}
+          <span class="linha-nome">${esc(p.nome)}<small>${uso ? `em ${uso} ${uso === 1 ? 'kit' : 'kits'}` : 'fora dos kits'}</small></span>
+        </button>
+        <label class="preco-rapido ${p.preco ? '' : 'sem'}"><i>R$</i><input inputmode="decimal" autocomplete="off" value="${campoPreco(p.preco)}" placeholder="0,00" aria-label="Preço avulso de ${esc(p.nome)}"></label>
+      </li>`; }).join('')}</ul>`;
+  }).join('');
+  $('#abaProdutos').innerHTML = `
+    <div class="lista-topo">
+      <p class="muted">O que entra nos kits. O <b>preço avulso</b> vale quando o cliente inclui ou retira o produto de um kit. Toque no preço para mudar.</p>
+      <button type="button" class="btn btn-cheio" data-acao="novo-produto">+ Produto</button>
+    </div>
+    ${grupos || '<div class="vazio"><b>Nenhum produto ainda</b>Cadastre os cafés, xícaras, acessórios e caixas que entram nos kits.</div>'}`;
+}
+$('#abaProdutos').addEventListener('click', e => {
+  const alvo = e.target.closest('[data-acao]');
+  if (!alvo) return;
+  if (alvo.dataset.acao === 'novo-produto') abrirProduto(null);
+  else if (alvo.dataset.acao === 'abrir-produto') abrirProduto(produto(alvo.closest('[data-id]').dataset.id));
+});
+$('#abaProdutos').addEventListener('focusin', e => { if (e.target.matches('.preco-rapido input')) e.target.select(); });
+$('#abaProdutos').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.preco-rapido input')) e.target.blur(); });
+$('#abaProdutos').addEventListener('change', async e => {
+  if (!e.target.matches('.preco-rapido input')) return;
+  const p = produto(e.target.closest('[data-id]').dataset.id);
+  const preco = lerPreco(e.target.value);
+  if (!p || preco === p.preco) { e.target.value = campoPreco(p?.preco); return; }
+  const antes = p.preco;
+  try {
+    await api('PUT', `produtos/${p.id}`, { preco });
+    p.preco = preco;
+    renderProdutos();
+    aviso(`${p.nome}: ${preco ? dinheiro(preco) : 'sem preço'}`, { acao: { texto: 'Desfazer', fn: async () => { try { await api('PUT', `produtos/${p.id}`, { preco: antes }); p.preco = antes; renderProdutos(); } catch (err) { falhou(err); } } } });
+  } catch (err) { falhou(err); e.target.value = campoPreco(p.preco); }
+});
+
+const dlgProduto = $('#dlgProduto'), formProduto = $('#formProduto');
+function abrirProduto(p, { paraOKit = false } = {}) {
+  E.produto = { id: p?.id || null, foto: p?.foto || '', fotoUrl: p?.fotoUrl || '', paraOKit, mudou: false };
+  $('#produtoTitulo').textContent = p ? p.nome : 'Novo produto';
+  formProduto.nome.value = p?.nome || '';
+  formProduto.categoria.innerHTML = E.dados.categorias.map(c => `<option>${esc(c)}</option>`).join('');
+  formProduto.categoria.value = p?.categoria || 'Cafés';
+  formProduto.preco.value = campoPreco(p?.preco);
+  formProduto.moagem.checked = p ? p.moagem : true;
+  formProduto.moagem.dataset.tocado = p ? '1' : '';
+  $('#erroProduto').textContent = '';
+  $('#excluirProduto').hidden = !p;
+  renderFotoProduto(); ajustarMoagem();
+  abrirFolha(dlgProduto);
+}
+function renderFotoProduto() {
+  const tem = !!E.produto.fotoUrl;
+  $('#produtoFotoImg').hidden = !tem;
+  if (tem) $('#produtoFotoImg').src = E.produto.fotoUrl;
+  $('#produtoFotoVazia').hidden = tem;
+}
+// Moagem só faz sentido em café. No cadastro novo, o painel sugere: café em pacote sim, Drip Coffee não.
+function ajustarMoagem() {
+  const cafe = formProduto.categoria.value === 'Cafés';
+  $('#produtoMoagemLinha').hidden = !cafe;
+  if (!formProduto.moagem.dataset.tocado) formProduto.moagem.checked = cafe && !/drip/i.test(formProduto.nome.value);
+}
+formProduto.addEventListener('input', e => { E.produto.mudou = true; if (e.target.name === 'moagem') formProduto.moagem.dataset.tocado = '1'; else ajustarMoagem(); });
+$('#produtoFoto').addEventListener('click', () => escolherFoto(900, $('#produtoFoto'), f => { E.produto.foto = f.id; E.produto.fotoUrl = f.url; E.produto.mudou = true; renderFotoProduto(); }));
+formProduto.addEventListener('submit', async e => {
+  e.preventDefault();
+  const erro = $('#erroProduto');
+  erro.textContent = '';
+  const nome = formProduto.nome.value.trim();
+  if (!nome) { erro.textContent = 'Digite o nome do produto.'; formProduto.nome.focus(); return; }
+  const cafe = formProduto.categoria.value === 'Cafés';
+  const id = E.produto.id || novoId();
+  const corpo = { nome, categoria: formProduto.categoria.value, preco: lerPreco(formProduto.preco.value), foto: E.produto.foto || null, moagem: cafe && formProduto.moagem.checked };
+  const botao = $('#salvarProduto');
+  botao.disabled = true;
+  try {
+    await api('PUT', `produtos/${id}`, corpo);
+    const paraOKit = E.produto.paraOKit;
+    E.produto.mudou = false;
+    dlgProduto.close();
+    await carregar();
+    if (paraOKit && dlgEscolher.open) { adicionarAoKit(id); dlgEscolher.close(); }
+    else if (dlgKit.open) renderLinhasKit();
+    aviso(`${nome} salvo.`);
+  } catch (err) {
+    if (!(err instanceof SemAcesso)) erro.textContent = err.message;
+  }
+  botao.disabled = false;
+});
+$('#excluirProduto').addEventListener('click', async e => {
+  if (!confirmarNoBotao(e.currentTarget, 'Toque de novo para excluir')) return;
+  try {
+    await api('DELETE', `produtos/${E.produto.id}`);
+    E.produto.mudou = false; dlgProduto.close(); await carregar(); aviso('Produto excluído.');
+  } catch (err) { $('#erroProduto').textContent = err instanceof SemAcesso ? '' : err.message; }
+});
+
+// ---------------- Fotos ----------------
+// A foto é reduzida no próprio aparelho antes de subir (lado maior até ladoMax, WebP; JPG onde o aparelho não gera WebP).
+const paraBlob = (canvas, tipo, qualidade) => new Promise(ok => canvas.toBlob(ok, tipo, qualidade));
+async function prepararFoto(arquivo, ladoMax) {
+  let img;
+  try { img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
+  catch {
+    img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = URL.createObjectURL(arquivo); });
+  }
+  const larguraOriginal = img.width || img.naturalWidth, alturaOriginal = img.height || img.naturalHeight;
+  const escala = Math.min(1, ladoMax / Math.max(larguraOriginal, alturaOriginal));
+  const largura = Math.max(1, Math.round(larguraOriginal * escala)), altura = Math.max(1, Math.round(alturaOriginal * escala));
+  const canvas = document.createElement('canvas');
+  canvas.width = largura; canvas.height = altura;
+  const g = canvas.getContext('2d');
+  g.drawImage(img, 0, 0, largura, altura);
+  let blob = await paraBlob(canvas, 'image/webp', 0.82);
+  if (!blob || blob.type !== 'image/webp') {
+    // sem WebP: JPG sobre fundo branco (JPG não guarda transparência)
+    g.globalCompositeOperation = 'destination-over';
+    g.fillStyle = '#fff'; g.fillRect(0, 0, largura, altura);
+    blob = await paraBlob(canvas, 'image/jpeg', 0.85);
+  }
+  for (const q of [0.72, 0.6, 0.45]) { if (blob.size <= 900_000) break; blob = await paraBlob(canvas, blob.type, q); }
+  if (blob.size > 1_150_000) throw new Error('A foto ficou grande demais. Tente outra foto.');
+  return { blob, largura, altura };
+}
+let aoEscolherFoto = null;
+function escolherFoto(ladoMax, moldura, pronto) {
+  aoEscolherFoto = { ladoMax, moldura, pronto };
+  const campo = $('#arquivoFoto');
+  campo.value = '';
+  campo.click();
+}
+$('#arquivoFoto').addEventListener('change', async e => {
+  const arquivo = e.target.files?.[0], pedido = aoEscolherFoto;
+  if (!arquivo || !pedido) return;
+  pedido.moldura.classList.add('enviando');
+  try {
+    const { blob, largura, altura } = await prepararFoto(arquivo, pedido.ladoMax);
+    const r = await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) });
+    pedido.pronto(r);
+  } catch (err) {
+    falhou(err instanceof SemAcesso || err.message ? err : new Error('Não foi possível abrir essa foto.'));
+  }
+  pedido.moldura.classList.remove('enviando');
+});
+
+// ---------------- Pedidos ----------------
+const dataHora = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const diaCurto = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d, 12).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }); };
+const JANELAS = { manha: 'manhã (9h às 12h)', tarde: 'tarde (13h às 17h)' };
+function linkWhats(contato) {
+  let d = String(contato).replace(/\D/g, '');
+  if (d.length <= 11) d = `55${d}`;
+  return `https://wa.me/${d}`;
+}
+function textoEntrega(e) {
+  if (e?.tipo === 'local') return `Agendada em Erechim${e.dia ? `, ${diaCurto(e.dia)}` : ''}${JANELAS[e.janela] ? `, ${JANELAS[e.janela]}` : ''}`;
+  return `Transportadora${e?.chegarAte ? `, precisa chegar até ${diaCurto(e.chegarAte)}` : ''}`;
+}
+function renderPedidos() {
+  const todos = E.dados.pedidos;
+  const mes = new Date().toISOString().slice(0, 7);
+  const doMes = todos.filter(p => !p.teste && p.criado_em.slice(0, 7) === mes);
+  const valor = doMes.reduce((s, p) => s + p.valor_kit * p.qtd_kits, 0);
+  const esperando = todos.filter(p => !p.teste && p.situacao === 'novo').length;
+  const lista = todos.length ? `<ul class="pedidos">${todos.map(p => {
+    const d = p.detalhe;
+    return `<li class="pedido ${p.situacao === 'atendido' ? 'atendido' : ''}" data-id="${esc(p.id)}">
+      <div class="pedido-topo"><b>${esc(p.nome)}</b><time datetime="${esc(p.criado_em)}">${dataHora(p.criado_em)}</time></div>
+      <p class="pedido-kit">${p.qtd_kits}× ${esc(p.kit_nome)}${p.mudou ? ' <span class="selo selo-falta">com mudanças</span>' : ''}${p.teste ? ' <span class="selo">teste</span>' : ''}${p.situacao === 'novo' && !p.teste ? ' <span class="selo selo-novo">novo</span>' : ''}
+        <span class="preco">${dinheiro(p.valor_kit * p.qtd_kits)}</span></p>
+      <ul>
+        ${d.itens.map(i => `<li>${i.qtd}× ${esc(i.nome)}${i.moagem ? ` · ${esc(i.moagem)}` : ''}${i.extra ? ' · acrescentado pelo cliente' : i.aMais ? ` · ${i.aMais} a mais, pelo cliente` : ''}</li>`).join('')}
+        ${(d.retirados || []).map(i => `<li class="fora">Sem ${i.qtd}× ${esc(i.nome)}</li>`).join('')}
+      </ul>
+      <p class="linha"><span>Cartão: </span>${d.cartao ? `${esc([d.cartao.para && `para ${d.cartao.para}`, d.cartao.de && `de ${d.cartao.de}`].filter(Boolean).join(', ') || 'sem nomes')}\n“${esc(d.cartao.msg)}”` : 'sem cartão'}</p>
+      <p class="linha"><span>Entrega: </span>${esc(textoEntrega(d.entrega))}</p>
+      ${d.obs ? `<p class="linha"><span>Obs.: </span>${esc(d.obs)}</p>` : ''}
+      <p class="linha"><span>Valor por kit: </span>${dinheiro(p.valor_kit)}, sem o frete</p>
+      <div class="pedido-botoes">
+        <a class="btn btn-p btn-cheio" href="${esc(linkWhats(p.contato))}" target="_blank" rel="noopener">WhatsApp ${esc(p.contato)}</a>
+        <button type="button" class="btn btn-p" data-acao="atender">${p.situacao === 'atendido' ? 'Voltar para novo' : 'Marcar atendido'}</button>
+        <button type="button" class="btn-texto perigo" data-acao="excluir-pedido">Excluir</button>
+      </div>
+    </li>`; }).join('')}</ul>`
+    : '<div class="vazio"><b>Nenhum pedido ainda</b>Os pedidos fechados na loja aparecem aqui, além da mensagem que chega no WhatsApp.</div>';
+  $('#abaPedidos').innerHTML = `
+    <div class="resumo">
+      <div><b>${doMes.length}</b><span>pedidos neste mês</span></div>
+      <div><b>${dinheiro(valor)}</b><span>em kits, sem frete</span></div>
+      <div><b>${esperando}</b><span>esperando atendimento</span></div>
+    </div>${lista}`;
+}
+$('#abaPedidos').addEventListener('click', async e => {
+  const alvo = e.target.closest('[data-acao]');
+  if (!alvo) return;
+  const p = E.dados.pedidos.find(x => x.id === alvo.closest('[data-id]').dataset.id);
+  if (!p) return;
+  try {
+    if (alvo.dataset.acao === 'atender') {
+      const situacao = p.situacao === 'atendido' ? 'novo' : 'atendido';
+      await api('PATCH', `pedidos/${p.id}`, { situacao });
+      p.situacao = situacao;
+      renderTudo();
+    } else if (alvo.dataset.acao === 'excluir-pedido') {
+      if (!confirmarNoBotao(alvo, 'Toque de novo para excluir')) return;
+      await api('DELETE', `pedidos/${p.id}`);
+      E.dados.pedidos = E.dados.pedidos.filter(x => x !== p);
+      renderTudo();
+      aviso('Pedido excluído.');
+    }
+  } catch (err) { falhou(err); }
+});
+
+// ---------------- Ajustes ----------------
+function quando(iso) {
+  if (!iso) return 'ainda não usou';
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (min < 2) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  if (min < 60 * 24) return `há ${Math.round(min / 60)} h`;
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+function renderAjustes() {
+  const aps = E.dados.aparelhos;
+  const pendentes = aps.filter(a => a.situacao === 'pendente'), liberados = aps.filter(a => a.situacao === 'liberado');
+  $('#abaAjustes').innerHTML = `
+    ${pendentes.length ? `<section class="bloco">
+      <h3>Pedidos de acesso</h3>
+      <p class="muted">Libere só se o código for igual ao que aparece na tela do aparelho da pessoa.</p>
+      <ul class="linhas">${pendentes.map(a => `
+        <li class="aparelho" data-id="${esc(a.id)}">
+          <span class="linha-nome">${esc(a.nome)}<small>pediu ${quando(a.criadoEm)} · código <b class="codigo-p">${esc(a.codigo)}</b></small></span>
+          <span class="botoes-linha"><button type="button" class="btn btn-p btn-cheio" data-acao="liberar">Liberar</button><button type="button" class="btn btn-p" data-acao="tirar-acesso">Recusar</button></span>
+        </li>`).join('')}</ul>
+    </section>` : ''}
+    <section class="bloco">
+      <h3>Aparelhos com acesso</h3>
+      <p class="muted">O painel não usa senha: cada aparelho pede acesso uma vez e alguém já liberado aprova. Aparelho parado por 120 dias pede de novo.</p>
+      <ul class="linhas">${liberados.map(a => `
+        <li class="aparelho" data-id="${esc(a.id)}">
+          <span class="linha-nome">${esc(a.nome)}${a.este ? ' (este aparelho)' : ''}<small>usado ${quando(a.usadoEm)}</small></span>
+          ${a.este ? '' : '<span class="botoes-linha"><button type="button" class="btn btn-p" data-acao="tirar-acesso">Tirar acesso</button></span>'}
+        </li>`).join('')}</ul>
+    </section>
+    <section class="bloco">
+      <h3>Outro aparelho</h3>
+      <p class="muted">Para usar o painel em outro celular ou computador, abra este mesmo endereço nele, peça o acesso e libere aqui pelo código. No celular, use "Adicionar à tela inicial" do navegador para abrir como aplicativo.</p>
+      <button type="button" class="btn-texto perigo" data-acao="sair">Sair deste aparelho</button>
+    </section>`;
+}
+$('#abaAjustes').addEventListener('click', async e => {
+  const alvo = e.target.closest('[data-acao]');
+  if (!alvo) return;
+  const id = alvo.closest('[data-id]')?.dataset.id;
+  try {
+    if (alvo.dataset.acao === 'liberar') { await api('POST', `aparelhos/${id}/liberar`); await carregar(); aviso('Aparelho liberado.'); }
+    else if (alvo.dataset.acao === 'tirar-acesso') {
+      if (!confirmarNoBotao(alvo, 'Toque de novo')) return;
+      await api('DELETE', `aparelhos/${id}`); await carregar(); aviso('Acesso retirado.');
+    } else if (alvo.dataset.acao === 'sair') {
+      if (!confirmarNoBotao(alvo, 'Toque de novo para sair (este aparelho perde o acesso)')) return;
+      await api('POST', 'sair');
+      await mostrarEntrada();
+    }
+  } catch (err) { falhou(err); }
+});
+
+// ---------------- Folhas: fechar ----------------
+// Fechar com mudança não salva pede um segundo toque (sem janela do navegador)
+function fecharFolha(dlg) {
+  const mudou = dlg === dlgKit ? E.mudou : dlg === dlgProduto ? E.produto?.mudou : false;
+  if (mudou && dlg.dataset.sair !== '1') {
+    dlg.dataset.sair = '1';
+    setTimeout(() => { delete dlg.dataset.sair; }, 4500);
+    aviso('Há mudanças não salvas. Toque em fechar de novo para sair sem salvar.');
+    return;
+  }
+  delete dlg.dataset.sair;
+  dlg.close();
+}
+for (const dlg of [dlgKit, dlgProduto, dlgEscolher]) {
+  dlg.addEventListener('click', e => { if (e.target.closest('[data-fechar]')) fecharFolha(dlg); });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); fecharFolha(dlg); });
+  dlg.addEventListener('close', () => {
+    const i = pilha.indexOf(dlg);
+    if (i >= 0) pilha.splice(i, 1);
+    const el = $('#aviso');
+    if (dlg.contains(el)) (pilha.at(-1) || document.body).appendChild(el);
+  });
+}
+
+mostrarEntrada();
