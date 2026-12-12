@@ -244,6 +244,7 @@ function renderKitPagina() {
       ${itens ? `<h2 class="kitpag-titulo">O que vem no kit</h2><ul class="kitpag-lista">${itens}</ul>` : ''}
       ${extras ? `<h2 class="kitpag-titulo">Quer acrescentar?</h2><ul class="kitpag-lista">${extras}</ul>` : ''}
       ${personalizavel(k) ? '<p class="nota">Ao tirar ou acrescentar itens, o valor do kit se ajusta na hora.</p>' : ''}
+      <p class="recomecar">${t.mudou || Object.keys(s.moagens).length ? '<button type="button" class="btn-texto pequeno" data-desfazer>Voltar ao kit original</button>' : ''}<button type="button" class="btn-texto pequeno" data-recomecar>Recomeçar do zero</button></p>
       <div class="kitpag-acao">
         <div class="valor-linha valor-total"><span>${t.mudou ? 'Valor do kit com as mudanças' : 'Valor do kit'}</span><strong>${dinheiro(t.valor)}</strong></div>
         <button type="button" class="pilula pilula-acento pilula-grande pilula-bloco" data-avancar>Continuar: cartão e entrega</button>
@@ -480,6 +481,21 @@ window.addEventListener('hashchange', () => lerEndereco());
 document.addEventListener('click', e => {
   if (e.target.closest('[data-recarregar]')) { carregar(); return; }
   if (e.target.closest('[data-avancar]')) { avancar(); return; }
+  // Voltar ao kit original: desfaz o que o cliente tirou, acrescentou e a moagem escolhida
+  if (e.target.closest('[data-desfazer]')) {
+    s.escolha = { itens: {}, extras: {} }; s.moagens = {};
+    guardarRascunho(); renderKitPagina(); renderResumo();
+    aviso('O kit voltou a ser como foi montado.');
+    return;
+  }
+  // Recomeçar do zero: pede um segundo toque, para não apagar por engano
+  const rec = e.target.closest('[data-recomecar]');
+  if (rec) {
+    if (rec.dataset.confirmar) { recomecar(); aviso('Pronto, pode começar de novo.'); return; }
+    rec.dataset.confirmar = '1'; rec.dataset.texto = rec.textContent; rec.textContent = 'Toque de novo para apagar tudo';
+    setTimeout(() => { if (rec.isConnected) { delete rec.dataset.confirmar; rec.textContent = rec.dataset.texto; } }, 4000);
+    return;
+  }
   const sacola = e.target.closest('[data-sacola]');
   if (sacola) {   // sacola do topo: volta ao kit em andamento, ou leva aos kits
     e.preventDefault();
@@ -692,7 +708,9 @@ form.addEventListener('submit', async e => {
   if (matchMedia('(hover: none)').matches) setTimeout(() => { location.href = link; }, 900);
 });
 
-$('#outroKit').addEventListener('click', () => {
+// Recomeçar: apaga o kit em andamento, o cartão e a entrega e volta para os kits
+function recomecar() {
+  try { localStorage.removeItem(LS_RASCUNHO); } catch { /* sem armazenamento */ }
   s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
   s.cartao = { ligado: true, para: '', de: '', msg: '' };
   s.entrega = { tipo: '', dia: '', janela: '', chegarAte: '' };
@@ -702,7 +720,8 @@ $('#outroKit').addEventListener('click', () => {
   rolagemVitrine = 0;
   lerEndereco();
   requestAnimationFrame(() => $('#kits').scrollIntoView());
-});
+}
+$('#outroKit').addEventListener('click', recomecar);
 
 // Links simples para o WhatsApp
 const TEXTOS_WHATS = {

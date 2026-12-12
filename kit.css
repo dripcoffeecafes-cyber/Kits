@@ -67,6 +67,9 @@ body[data-modo="montar"] { padding-bottom: calc(84px + var(--seguro-baixo)); bac
 .pilula-bloco { width: 100%; }
 .btn-texto { border: 0; background: none; color: var(--tinta); padding: 12px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--linha); }
 .btn-texto.pequeno { font-size: 14px; padding: 6px 4px; margin: 0; }
+.recomecar { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 14px 0 0; }
+.recomecar .btn-texto { color: var(--tinta-2); }
+.recomecar [data-confirmar] { color: #A23E35; text-decoration-color: currentColor; }
 
 /* ---------- Faixas correndo ---------- */
 .faixa { background: var(--acento); color: #fff; overflow: hidden; white-space: nowrap; }
