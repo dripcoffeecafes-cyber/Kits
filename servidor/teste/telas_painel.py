@@ -21,7 +21,7 @@ for t in ['kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 
 # Foto de celular de mentira (3000 x 4000): o painel tem de reduzir para 1600 no lado maior antes de enviar.
 from PIL import Image
 FOTO_GRANDE = os.path.join(TELAS, 'foto-de-teste.jpg')
-Image.merge('RGB', [Image.linear_gradient('L').resize((3000, 4000)).point(lambda v, k=k: (v * k) // 255) for k in (201, 122, 78)]).save(FOTO_GRANDE, 'JPEG', quality=90)
+(Image.open(os.environ['FOTO_KIT']).convert('RGB') if os.environ.get('FOTO_KIT') else Image.merge('RGB', [Image.linear_gradient('L').resize((3000, 4000)).point(lambda v, k=k: (v * k) // 255) for k in (201, 122, 78)])).save(FOTO_GRANDE, 'JPEG', quality=90)
 
 erros = []
 with sync_playwright() as p:
@@ -54,6 +54,8 @@ with sync_playwright() as p:
         if foto:
             with pg.expect_file_chooser() as fc: pg.click('#produtoFoto')
             fc.value.set_files(foto)
+            expect(pg.locator('#dlgFotoSite')).to_be_visible(timeout=8000)
+            pg.click('#enviarFotoSite')
             expect(pg.locator('#produtoFotoImg')).to_be_visible(timeout=8000)
         if moagem is not None:
             marcado = pg.is_checked('#formProduto input[name=moagem]')
@@ -88,7 +90,21 @@ with sync_playwright() as p:
     pg.click('#abaKits [data-acao=novo-kit]')
     with pg.expect_file_chooser() as fc: pg.click('#kitFoto')
     fc.value.set_files(FOTO_GRANDE)
+    expect(pg.locator('#dlgFotoSite')).to_be_visible(timeout=15000)
+    # ajuste: arrasta e dá zoom antes de usar
+    caixa = pg.locator('#previaSiteMoldura').bounding_box()
+    cx, cy = caixa['x'] + caixa['width'] / 2, caixa['y'] + caixa['height'] / 2
+    pg.mouse.move(cx, cy); pg.mouse.down(); pg.mouse.move(cx - 40, cy - 20, steps=5); pg.mouse.up()
+    pg.mouse.move(cx, cy); pg.mouse.wheel(0, -300)
+    pg.wait_for_timeout(200)
+    pg.screenshot(path=f'{TELAS}/p06a-ajuste-kit.png')
+    pg.click('#fotoInteira'); pg.wait_for_timeout(150)
+    pg.screenshot(path=f'{TELAS}/p06b-ajuste-inteira.png')
+    pg.click('#fotoPreencher')
+    pg.click('#enviarFotoSite')
     expect(pg.locator('#kitFotoImg')).to_be_visible(timeout=15000)
+    ultima = sql('SELECT largura, altura FROM fotos ORDER BY rowid DESC LIMIT 1')['result'][0]['results']['rows'][0]
+    assert tuple(ultima) == (1200, 1600), f'recorte do kit fora da medida: {ultima}'
     pg.fill('#formKit input[name=nome]', 'Kit Pausa')
     pg.fill('#formKit textarea[name=texto]', 'Um café de microlote em pacote, Drip Coffees para o dia a dia e a xícara grande.')
     pg.fill('#formKit input[name=preco]', '189,90')

@@ -292,7 +292,7 @@ formKit.addEventListener('click', e => {
   if (acao === 'escolher-item') abrirEscolher('itens');
   else if (acao === 'escolher-opcional') abrirEscolher('opcionais');
 });
-$('#kitFoto').addEventListener('click', () => escolherFoto(1600, $('#kitFoto'), f => { E.kit.foto = f.id; E.kit.fotoUrl = f.url; E.mudou = true; renderFotoKit(); renderFaltaKit(); }));
+$('#kitFoto').addEventListener('click', () => escolherFoto(QUADRO_KIT, $('#kitFoto'), f => { E.kit.foto = f.id; E.kit.fotoUrl = f.url; E.mudou = true; renderFotoKit(); renderFaltaKit(); }));
 
 formKit.addEventListener('submit', async e => {
   e.preventDefault();
@@ -440,7 +440,7 @@ function ajustarMoagem() {
   if (!formProduto.moagem.dataset.tocado) formProduto.moagem.checked = cafe && !/drip/i.test(formProduto.nome.value);
 }
 formProduto.addEventListener('input', e => { E.produto.mudou = true; if (e.target.name === 'moagem') formProduto.moagem.dataset.tocado = '1'; else ajustarMoagem(); });
-$('#produtoFoto').addEventListener('click', () => escolherFoto(900, $('#produtoFoto'), f => { E.produto.foto = f.id; E.produto.fotoUrl = f.url; E.produto.mudou = true; renderFotoProduto(); }));
+$('#produtoFoto').addEventListener('click', () => escolherFoto(QUADRO_PRODUTO, $('#produtoFoto'), f => { E.produto.foto = f.id; E.produto.fotoUrl = f.url; E.produto.mudou = true; renderFotoProduto(); }));
 formProduto.addEventListener('submit', async e => {
   e.preventDefault();
   const erro = $('#erroProduto');
@@ -475,24 +475,8 @@ $('#excluirProduto').addEventListener('click', async e => {
 });
 
 // ---------------- Fotos ----------------
-// A foto é reduzida no próprio aparelho antes de subir (lado maior até ladoMax, WebP; JPG onde o aparelho não gera WebP).
+// A foto é aberta no aparelho, ajustada no quadro (zoom e posição) e só o recorte sobe (WebP; JPG onde o aparelho não gera WebP).
 const paraBlob = (canvas, tipo, qualidade) => new Promise(ok => canvas.toBlob(ok, tipo, qualidade));
-async function prepararFoto(arquivo, ladoMax) {
-  if (arquivo.type && !arquivo.type.startsWith('image/')) throw new Error('Esse arquivo não é uma foto. Escolha uma imagem (JPG, PNG ou WebP).');
-  let img;
-  try { img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
-  catch {
-    img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = URL.createObjectURL(arquivo); });
-  }
-  const larguraOriginal = img.width || img.naturalWidth, alturaOriginal = img.height || img.naturalHeight;
-  const escala = Math.min(1, ladoMax / Math.max(larguraOriginal, alturaOriginal));
-  const largura = Math.max(1, Math.round(larguraOriginal * escala)), altura = Math.max(1, Math.round(alturaOriginal * escala));
-  const canvas = document.createElement('canvas');
-  canvas.width = largura; canvas.height = altura;
-  const g = canvas.getContext('2d');
-  g.drawImage(img, 0, 0, largura, altura);
-  return { blob: await codificar(canvas), largura, altura };
-}
 // Abre a foto escolhida já na posição certa (fotos do celular guardam a rotação à parte)
 async function abrirImagem(arquivo) {
   if (arquivo.type && !arquivo.type.startsWith('image/')) throw new Error('Esse arquivo não é uma foto. Escolha uma imagem (JPG, PNG ou WebP).');
@@ -508,33 +492,24 @@ async function codificar(canvas) {
   if (!blob || blob.type !== 'image/webp') {
     // sem WebP: JPG sobre fundo branco (JPG não guarda transparência)
     g.globalCompositeOperation = 'destination-over';
-    g.fillStyle = '#fff'; g.fillRect(0, 0, largura, altura);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
     blob = await paraBlob(canvas, 'image/jpeg', 0.85);
   }
   for (const q of [0.72, 0.6, 0.45]) { if (blob.size <= 900_000) break; blob = await paraBlob(canvas, blob.type, q); }
   if (blob.size > 1_150_000) throw new Error('A foto ficou grande demais. Tente outra foto.');
   return blob;
 }
-let aoEscolherFoto = null;
-function escolherFoto(ladoMax, moldura, pronto) {
-  aoEscolherFoto = { ladoMax, moldura, pronto };
-  const campo = $('#arquivoFoto');
-  campo.value = '';
-  campo.click();
+// Foto de kit e de produto: escolhe no aparelho e ajusta no quadro antes de enviar.
+// Kit: 3:4, como aparece na vitrine. Produto: quadrada, sem fundo (o recorte sem fundo continua transparente).
+const QUADRO_KIT = { titulo: 'Foto do kit', largura: 1200, altura: 1600, fundo: 'desfocado' };
+const QUADRO_PRODUTO = { titulo: 'Foto do produto', largura: 900, altura: 900, fundo: 'nenhum' };
+function escolherFoto(quadro, moldura, pronto) {
+  pedirFoto({ ...quadro, enviar: async (blob, largura, altura) => {
+    moldura.classList.add('enviando');
+    try { pronto(await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) })); }
+    finally { moldura.classList.remove('enviando'); }
+  } });
 }
-$('#arquivoFoto').addEventListener('change', async e => {
-  const arquivo = e.target.files?.[0], pedido = aoEscolherFoto;
-  if (!arquivo || !pedido) return;
-  pedido.moldura.classList.add('enviando');
-  try {
-    const { blob, largura, altura } = await prepararFoto(arquivo, pedido.ladoMax);
-    const r = await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) });
-    pedido.pronto(r);
-  } catch (err) {
-    falhou(err instanceof SemAcesso || err.message ? err : new Error('Não foi possível abrir essa foto.'));
-  }
-  pedido.moldura.classList.remove('enviando');
-});
 
 // ---------------- Fotos do site ----------------
 // Cada lugar da vitrine: onde fica, a foto de agora, o tamanho e a proporção certos, trocar ou voltar à padrão.
@@ -553,7 +528,7 @@ function avisoProporcao(lugar, l, a) {
 function renderSite() {
   const { lugares, site } = E.dados;
   $('#abaSite').innerHTML = `
-    <p class="muted">As fotos da página da loja, fora as dos kits. Toque em <b>Trocar foto</b> e escolha a foto do celular. Se ela não tiver a proporção do lugar, o painel completa o espaço com a própria foto desfocada, sem cortar nada, e mostra a prévia antes de enviar.</p>
+    <p class="muted">As fotos da página da loja, fora as dos kits. Toque em <b>Trocar foto</b>, escolha a foto e ajuste no quadro: arraste para posicionar e use o zoom. O que fica dentro do quadro é o que vai para o site.</p>
     <ul class="site-lista">${lugares.map(l => {
       const troca = site[l.id], url = troca?.url || l.padrao;
       return `
@@ -575,82 +550,144 @@ function renderSite() {
     }).join('')}</ul>`;  // a moldura tem a proporção do lugar (pela CSSOM: o painel não aceita estilo escrito no HTML)
   $$('#abaSite [data-proporcao]').forEach(el => { el.style.aspectRatio = el.dataset.proporcao; });
 }
-// Foto fora da proporção do lugar: completa o espaço com a própria foto desfocada (como as fotos padrão do site).
-// Na proporção certa (até 6% de diferença): só reduz o tamanho.
-function ajustarAoLugar(img, lugar) {
-  const w = img.width || img.naturalWidth, h = img.height || img.naturalHeight;
-  const alvo = lugar.largura / lugar.altura, tem = w / h;
-  const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  if (Math.abs(tem - alvo) / alvo < 0.06) {
-    const escala = Math.min(1, lugar.ladoMax / Math.max(w, h));
-    canvas.width = Math.round(w * escala); canvas.height = Math.round(h * escala);
-    g.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return { canvas, ajustada: false };
+// ---------------- Ajuste da foto (zoom e recorte) ----------------
+// O quadro tem a proporção de onde a foto vai. Arrasta para posicionar, pinça ou barra para o zoom; o que fica no quadro é o que sobe.
+// Com zoom menor que o quadro, a sobra é preenchida com a própria foto desfocada (kit e site) ou fica transparente (produto).
+// Medidas guardadas em "larguras do quadro": o quadro vai de 0 a 1 na largura e de 0 a R na altura (R = altura / largura).
+const dlgFotoSite = $('#dlgFotoSite');
+const quadroEl = $('#previaSiteMoldura'), fotoEl = $('#previaSiteImg'), fundoEl = $('#ajusteFundo'), zoomEl = $('#zoomFoto');
+const AJ = { quadro: null, img: null, url: '', w: 0, h: 0, R: 1, u: 1, x: 0, y: 0, umin: 1, ucobre: 1, umax: 4, toques: new Map(), pinca: null };
+function pedirFoto(quadro) { AJ.quadro = quadro; const c = $('#arquivoFoto'); c.value = ''; c.click(); }
+$('#arquivoFoto').addEventListener('change', async e => {
+  const arquivo = e.target.files?.[0];
+  if (!arquivo || !AJ.quadro) return;
+  try {
+    const img = await abrirImagem(arquivo);
+    if (AJ.url) URL.revokeObjectURL(AJ.url);
+    AJ.url = URL.createObjectURL(arquivo);
+    abrirAjuste(img);
+  } catch (err) { falhou(err.message ? err : new Error('Não foi possível abrir essa foto.')); }
+});
+function abrirAjuste(img) {
+  const q = AJ.quadro;
+  AJ.img = img; AJ.w = img.width || img.naturalWidth; AJ.h = img.height || img.naturalHeight;
+  AJ.R = q.altura / q.largura;
+  AJ.umin = Math.min(1 / AJ.w, AJ.R / AJ.h);
+  AJ.ucobre = Math.max(1 / AJ.w, AJ.R / AJ.h);
+  AJ.umax = AJ.ucobre * 4;
+  $('#fotoSiteTitulo').textContent = q.titulo;
+  quadroEl.style.aspectRatio = `${q.largura} / ${q.altura}`;
+  quadroEl.style.width = `min(100%, calc(52dvh * ${q.largura / q.altura}))`;
+  quadroEl.classList.toggle('sem-fundo', q.fundo !== 'desfocado');
+  fotoEl.src = AJ.url; fundoEl.src = q.fundo === 'desfocado' ? AJ.url : '';
+  fundoEl.hidden = q.fundo !== 'desfocado';
+  $('#previaSiteNota').textContent = `Arraste a foto para posicionar. Use dois dedos ou a barra para o zoom. O que está dentro do quadro é o que vai para o site (${q.largura} × ${q.altura} px).`
+    + (q.fundo === 'desfocado' ? ' Se diminuir além do quadro, a sobra fica com a própria foto desfocada.' : ' Se diminuir além do quadro, a sobra fica transparente.');
+  if (!dlgFotoSite.open) abrirFolha(dlgFotoSite);
+  enquadrar(AJ.ucobre);
+}
+function enquadrar(u) {
+  AJ.u = u;
+  AJ.x = (1 - AJ.w * u) / 2; AJ.y = (AJ.R - AJ.h * u) / 2;
+  desenharAjuste();
+}
+function limitar() {
+  AJ.u = Math.min(AJ.umax, Math.max(AJ.umin, AJ.u));
+  const dw = AJ.w * AJ.u, dh = AJ.h * AJ.u;
+  AJ.x = dw <= 1 ? Math.min(1 - dw, Math.max(0, AJ.x)) : Math.min(0, Math.max(1 - dw, AJ.x));
+  AJ.y = dh <= AJ.R ? Math.min(AJ.R - dh, Math.max(0, AJ.y)) : Math.min(0, Math.max(AJ.R - dh, AJ.y));
+}
+function desenharAjuste() {
+  limitar();
+  const fw = quadroEl.clientWidth || 1;
+  fotoEl.style.width = `${AJ.w * AJ.u * fw}px`;
+  fotoEl.style.transform = `translate(${AJ.x * fw}px, ${AJ.y * fw}px)`;
+  zoomEl.value = String(Math.round(1000 * Math.log(AJ.u / AJ.umin) / Math.log(AJ.umax / AJ.umin)));
+}
+function zoomNoPonto(px, py, fator) {
+  const u0 = AJ.u, u1 = Math.min(AJ.umax, Math.max(AJ.umin, u0 * fator));
+  AJ.x = px - (px - AJ.x) * (u1 / u0); AJ.y = py - (py - AJ.y) * (u1 / u0); AJ.u = u1;
+  desenharAjuste();
+}
+const pontoNoQuadro = e => { const r = quadroEl.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.width]; };
+quadroEl.addEventListener('pointerdown', e => {
+  quadroEl.setPointerCapture(e.pointerId);
+  AJ.toques.set(e.pointerId, pontoNoQuadro(e)); AJ.pinca = null;
+});
+quadroEl.addEventListener('pointermove', e => {
+  if (!AJ.toques.has(e.pointerId)) return;
+  const antes = [...AJ.toques.values()];
+  AJ.toques.set(e.pointerId, pontoNoQuadro(e));
+  const agora = [...AJ.toques.values()];
+  if (agora.length === 1) {
+    AJ.x += agora[0][0] - antes[0][0]; AJ.y += agora[0][1] - antes[0][1]; desenharAjuste();
+  } else if (agora.length >= 2) {
+    const dist = p => Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
+    const meio = p => [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
+    const m0 = meio(antes), m1 = meio(agora);
+    AJ.x += m1[0] - m0[0]; AJ.y += m1[1] - m0[1];
+    zoomNoPonto(m1[0], m1[1], dist(agora) / (dist(antes) || 1));
   }
-  const W = canvas.width = lugar.largura, H = canvas.height = lugar.altura;
+});
+for (const fim of ['pointerup', 'pointercancel']) quadroEl.addEventListener(fim, e => AJ.toques.delete(e.pointerId));
+quadroEl.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = pontoNoQuadro(e); zoomNoPonto(px, py, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+zoomEl.addEventListener('input', () => {
+  const u = AJ.umin * Math.pow(AJ.umax / AJ.umin, Number(zoomEl.value) / 1000);
+  zoomNoPonto(0.5, AJ.R / 2, u / AJ.u);
+});
+$('#fotoInteira').addEventListener('click', () => enquadrar(AJ.umin));
+$('#fotoPreencher').addEventListener('click', () => enquadrar(AJ.ucobre));
+new ResizeObserver(() => { if (dlgFotoSite.open && AJ.img) desenharAjuste(); }).observe(quadroEl);
+// O recorte em tamanho final: o que está no quadro, na medida do lugar.
+function recortar() {
+  const { quadro: q, img, w, h } = AJ, W = q.largura, H = q.altura;
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+  canvas.width = W; canvas.height = H;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  const dw = w * AJ.u * W, dh = h * AJ.u * W, x = AJ.x * W, y = AJ.y * W;
+  const sobra = { esq: x > 1, dir: x + dw < W - 1, cima: y > 1, baixo: y + dh < H - 1 };
+  if (!Object.values(sobra).some(Boolean) || q.fundo !== 'desfocado') { g.drawImage(img, x, y, dw, dh); return canvas; }
   // fundo: a foto cobrindo o espaço, reduzida a poucos pixels e ampliada de novo (desfoque que funciona em qualquer celular)
   const mini = document.createElement('canvas'), mw = 28, mh = Math.max(1, Math.round(28 * H / W));
   mini.width = mw; mini.height = mh;
   const cobre = Math.max(mw / w, mh / h);
   mini.getContext('2d').drawImage(img, (mw - w * cobre) / 2, (mh - h * cobre) / 2, w * cobre, h * cobre);
   g.drawImage(mini, 0, 0, W, H);
-  g.fillStyle = `rgba(20, 16, 13, ${lugar.escurecer ?? 0.12})`; g.fillRect(0, 0, W, H);
-  // a foto inteira, sem corte, na posição do lugar
-  const cabe = Math.min(W / w, H / h), dw = w * cabe, dh = h * cabe;
-  const x = lugar.posicao === 'direita' ? W - dw : (W - dw) / 2;
-  const y = lugar.posicao === 'cima' ? 0 : (H - dh) / 2;
-  // borda suave entre a foto e o preenchimento: a foto some aos poucos nos lados em que sobra espaço
-  const foto = document.createElement('canvas'); foto.width = Math.round(dw); foto.height = Math.round(dh);
+  g.fillStyle = `rgba(20, 16, 13, ${q.escurecer ?? 0.12})`; g.fillRect(0, 0, W, H);
+  // a foto com borda suave nos lados em que sobra espaço
+  const foto = document.createElement('canvas'); foto.width = Math.max(1, Math.round(dw)); foto.height = Math.max(1, Math.round(dh));
   const fg = foto.getContext('2d'); fg.imageSmoothingQuality = 'high';
   fg.drawImage(img, 0, 0, foto.width, foto.height);
   fg.globalCompositeOperation = 'destination-in';
   const faixa = (x0, y0, x1, y1) => { const gr = fg.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); fg.fillStyle = gr; fg.fillRect(0, 0, foto.width, foto.height); };
   const fx = foto.width * 0.1, fy = foto.height * 0.1;
-  if (x > 1) faixa(0, 0, fx, 0);
-  if (x + dw < W - 1) faixa(foto.width, 0, foto.width - fx, 0);
-  if (y > 1) faixa(0, 0, 0, fy);
-  if (y + dh < H - 1) faixa(0, foto.height, 0, foto.height - fy);
+  if (sobra.esq) faixa(0, 0, fx, 0);
+  if (sobra.dir) faixa(foto.width, 0, foto.width - fx, 0);
+  if (sobra.cima) faixa(0, 0, 0, fy);
+  if (sobra.baixo) faixa(0, foto.height, 0, foto.height - fy);
   g.drawImage(foto, x, y, dw, dh);
-  return { canvas, ajustada: true, de: proporcaoDe(w, h) };
+  return canvas;
 }
-const dlgFotoSite = $('#dlgFotoSite');
-let fotoSite = null;   // { lugar, blob, largura, altura, url }
-function pedirFotoSite(lugar) { fotoSite = { lugar }; const c = $('#arquivoSite'); c.value = ''; c.click(); }
-$('#arquivoSite').addEventListener('change', async e => {
-  const arquivo = e.target.files?.[0];
-  if (!arquivo || !fotoSite) return;
-  const { lugar } = fotoSite;
-  aviso('Preparando a foto…');
-  try {
-    const img = await abrirImagem(arquivo);
-    const { canvas, ajustada, de } = ajustarAoLugar(img, lugar);
-    const blob = await codificar(canvas);
-    if (fotoSite.url) URL.revokeObjectURL(fotoSite.url);
-    fotoSite = { lugar, blob, largura: canvas.width, altura: canvas.height, url: URL.createObjectURL(blob) };
-    $('#fotoSiteTitulo').textContent = lugar.nome;
-    $('#previaSiteMoldura').style.aspectRatio = `${lugar.largura} / ${lugar.altura}`;
-    $('#previaSiteImg').src = fotoSite.url;
-    $('#previaSiteNota').textContent = ajustada
-      ? `A foto era ${de} e o lugar pede ${lugar.proporcao}. O painel completou o espaço com a própria foto desfocada, sem cortar nada. Assim fica no site (${canvas.width} × ${canvas.height} px).`
-      : `A foto já está na proporção certa (${lugar.proporcao}). Assim fica no site (${canvas.width} × ${canvas.height} px).`;
-    if (!dlgFotoSite.open) abrirFolha(dlgFotoSite);
-  } catch (err) { falhou(err.message ? err : new Error('Não foi possível abrir essa foto.')); }
-});
-$('#outraFotoSite').addEventListener('click', () => { if (fotoSite?.lugar) pedirFotoSite(fotoSite.lugar); });
+$('#outraFotoSite').addEventListener('click', () => { if (AJ.quadro) pedirFoto(AJ.quadro); });
 $('#enviarFotoSite').addEventListener('click', async e => {
-  if (!fotoSite?.blob) return;
-  const botao = e.currentTarget, { lugar, blob, largura, altura } = fotoSite;
+  if (!AJ.img || !AJ.quadro) return;
+  const botao = e.currentTarget;
   botao.disabled = true; botao.textContent = 'Enviando…';
   try {
-    const f = await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) });
-    await api('PUT', `site/${lugar.id}`, { foto: f.id });
+    const canvas = recortar(), blob = await codificar(canvas);
+    await AJ.quadro.enviar(blob, canvas.width, canvas.height);
     dlgFotoSite.close();
-    await carregar();
-    aviso(`Foto trocada: ${lugar.nome}. A loja mostra em até 1 minuto.`);
-  } catch (err) { falhou(err); }
+  } catch (err) { falhou(err instanceof SemAcesso || err.message ? err : new Error('Não foi possível enviar essa foto.')); }
   botao.disabled = false; botao.textContent = 'Usar esta';
 });
+function pedirFotoSite(lugar) {
+  pedirFoto({ titulo: lugar.nome, largura: lugar.largura, altura: lugar.altura, fundo: 'desfocado', escurecer: lugar.escurecer, enviar: async (blob, largura, altura) => {
+    const f = await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) });
+    await api('PUT', `site/${lugar.id}`, { foto: f.id });
+    await carregar();
+    aviso(`Foto trocada: ${lugar.nome}. A loja mostra em até 1 minuto.`);
+  } });
+}
 $('#abaSite').addEventListener('click', async e => {
   const alvo = e.target.closest('[data-acao]');
   if (!alvo) return;

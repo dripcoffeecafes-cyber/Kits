@@ -203,7 +203,6 @@
 
   <div id="aviso" class="aviso" role="status" hidden></div>
   <input type="file" id="arquivoFoto" hidden>
-  <input type="file" id="arquivoSite" hidden>
 
   <!-- Prévia da foto do site antes de enviar -->
   <dialog id="dlgFotoSite" class="folha" aria-labelledby="fotoSiteTitulo">
@@ -215,7 +214,15 @@
       <button type="button" class="btn btn-cheio" id="enviarFotoSite">Usar esta</button>
     </header>
     <div class="folha-corpo">
-      <div class="previa-site" id="previaSiteMoldura"><img id="previaSiteImg" alt="Prévia da foto"></div>
+      <div class="ajuste-quadro" id="previaSiteMoldura">
+        <img id="ajusteFundo" class="ajuste-fundo" alt="" hidden>
+        <img id="previaSiteImg" class="ajuste-foto" alt="Foto sendo ajustada" draggable="false">
+      </div>
+      <label class="ajuste-zoom"><span>Zoom</span><input type="range" id="zoomFoto" min="0" max="1000" step="1" value="0" aria-label="Zoom da foto"></label>
+      <div class="botoes-linha ajuste-botoes">
+        <button type="button" class="btn btn-p" id="fotoPreencher">Preencher o quadro</button>
+        <button type="button" class="btn btn-p" id="fotoInteira">Foto inteira</button>
+      </div>
       <p class="muted" id="previaSiteNota"></p>
       <button type="button" class="btn" id="outraFotoSite">Escolher outra foto</button>
     </div>
