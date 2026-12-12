@@ -239,8 +239,10 @@ section[id] { scroll-margin-top: 120px; }
 
 /* ---------- Passo 1: página do kit ---------- */
 .kitpag { display: grid; gap: 16px; }
-.kitpag-foto { margin: 0 -16px; background: var(--vaga); }
-.kitpag-foto img { width: 100%; height: auto; max-height: 34vh; object-fit: cover; }
+.kitpag-foto { position: relative; margin: 0 -16px; overflow: hidden; background: var(--vaga); display: flex; justify-content: center; }
+/* a foto inteira, sem corte; dos lados, a mesma foto desfocada preenche o espaço */
+.kitpag-fundo { position: absolute; inset: -20px; width: calc(100% + 40px); height: calc(100% + 40px); object-fit: cover; filter: blur(18px) brightness(.92); }
+.kitpag-img { position: relative; display: block; width: auto; max-width: 100%; height: auto; max-height: 40vh; object-fit: contain; }
 .kitpag-info .passo-de { margin-top: 2px; }
 .kitpag-info h1 { font-size: clamp(28px, 7.5vw, 38px); line-height: 1.12; }
 .kitpag-preco { margin: 8px 0 0; display: flex; align-items: baseline; gap: 10px; }
@@ -468,7 +470,7 @@ body[data-etapa="enviado"] .barra { display: none; }
   body[data-etapa="3"] .montar-principal { width: 100%; max-width: 780px; margin: 0 auto; padding-bottom: 48px; }
   .kitpag { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 44px; align-items: start; padding-top: 32px; }
   .kitpag-foto { margin: 0; position: sticky; top: calc(var(--topo) + 26px); border-radius: var(--r); overflow: hidden; }
-  .kitpag-foto img { max-height: 62vh; }
+  .kitpag-img { max-height: 62vh; }
   .kitpag-acao { display: grid; gap: 12px; margin-top: 24px; padding: 18px; background: var(--acento-claro); border-radius: var(--r); }
 }
 @media (hover: hover) {

@@ -248,7 +248,7 @@ function renderKitPagina() {
     </li>`;
   }).join('');
   $('#kitPagina').innerHTML = `
-    <figure class="kitpag-foto"><img src="${esc(k.foto.url)}" alt="${esc(k.nome)}" width="${k.foto.largura || 3}" height="${k.foto.altura || 4}" decoding="async"></figure>
+    <figure class="kitpag-foto"><img class="kitpag-fundo" src="${esc(k.foto.url)}" alt="" aria-hidden="true"><img class="kitpag-img" src="${esc(k.foto.url)}" alt="${esc(k.nome)}" width="${k.foto.largura || 3}" height="${k.foto.altura || 4}" decoding="async"></figure>
     <div class="kitpag-info">
       <p class="passo-de">Passo 1 de ${TOTAL_PASSOS}</p>
       <h1 id="t1">${esc(k.nome)}</h1>
