@@ -203,6 +203,23 @@
 
   <div id="aviso" class="aviso" role="status" hidden></div>
   <input type="file" id="arquivoFoto" accept="image/*" hidden>
+  <input type="file" id="arquivoSite" accept="image/*" hidden>
+
+  <!-- Prévia da foto do site antes de enviar -->
+  <dialog id="dlgFotoSite" class="folha" aria-labelledby="fotoSiteTitulo">
+    <header class="folha-topo">
+      <button type="button" class="fechar" data-fechar aria-label="Fechar sem enviar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 id="fotoSiteTitulo">Prévia</h2>
+      <button type="button" class="btn btn-cheio" id="enviarFotoSite">Usar esta</button>
+    </header>
+    <div class="folha-corpo">
+      <div class="previa-site" id="previaSiteMoldura"><img id="previaSiteImg" alt="Prévia da foto"></div>
+      <p class="muted" id="previaSiteNota"></p>
+      <button type="button" class="btn" id="outraFotoSite">Escolher outra foto</button>
+    </div>
+  </dialog>
   <script type="module" src="painel.js"></script>
 </body>
 </html>

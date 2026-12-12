@@ -2,13 +2,15 @@
 // Arquivo único para a loja (kit.js), o servidor e o painel (aba Site). A equipe troca a foto pelo painel;
 // sem foto trocada, vale a padrão (img/F0000.webp, do Banco da Fábrica). Lugar novo: entra aqui e no index.html (data-vaga).
 // largura x altura = tamanho recomendado; ladoMax = até onde o painel reduz a foto antes de enviar.
+// posicao = onde a foto fica quando o painel completa o espaço com ela mesma desfocada (foto fora da proporção):
+// cima, direita ou centro (padrão); escurecer = quanto escurecer o preenchimento (onde vai texto por cima).
 export const LUGARES = [
   { id: 'capa', nome: 'Capa no celular', onde: 'Primeira foto da página, no celular e no tablet. O título e os botões ficam por cima, na parte de baixo da foto.',
     largura: 900, altura: 1500, proporcao: '3:5, em pé', dica: 'Produto na metade de cima; a parte de baixo fica escura para o texto.',
-    padrao: 'img/F0612.webp', descricao: 'Box preta aberta com café, prensa francesa e duas xícaras', ladoMax: 1600 },
+    padrao: 'img/F0612.webp', descricao: 'Box preta aberta com café, prensa francesa e duas xícaras', ladoMax: 1600, posicao: 'cima', escurecer: 0.3 },
   { id: 'capaLarga', nome: 'Capa no computador', onde: 'Primeira foto da página no computador. O título e os botões ficam à esquerda.',
     largura: 2400, altura: 960, proporcao: '5:2, deitada e bem larga', dica: 'Produto à direita; deixe o lado esquerdo livre para o texto.',
-    padrao: 'img/F0612-largo.webp', descricao: 'Box preta aberta com café, prensa francesa e duas xícaras', ladoMax: 2400 },
+    padrao: 'img/F0612-largo.webp', descricao: 'Box preta aberta com café, prensa francesa e duas xícaras', ladoMax: 2400, posicao: 'direita', escurecer: 0.3 },
   { id: 'historia', nome: 'Bloco Blooming Club', onde: 'Bloco "Blooming Club", logo depois da fileira de kits, ao lado do texto sobre os cafés do Clube.',
     largura: 1200, altura: 900, proporcao: '4:3, deitada', dica: 'Equipe montando uma box, ou os cafés do Clube.',
     padrao: '', descricao: 'Equipe montando uma box na bancada', ladoMax: 1600 },

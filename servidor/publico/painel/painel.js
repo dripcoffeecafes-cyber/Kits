@@ -490,6 +490,18 @@ async function prepararFoto(arquivo, ladoMax) {
   canvas.width = largura; canvas.height = altura;
   const g = canvas.getContext('2d');
   g.drawImage(img, 0, 0, largura, altura);
+  return { blob: await codificar(canvas), largura, altura };
+}
+// Abre a foto escolhida já na posição certa (fotos do celular guardam a rotação à parte)
+async function abrirImagem(arquivo) {
+  try { return await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
+  catch {
+    return new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error('Não foi possível abrir essa foto.')); i.src = URL.createObjectURL(arquivo); });
+  }
+}
+// WebP (ou JPG, se o aparelho não fizer WebP) com até ~1 MB
+async function codificar(canvas) {
+  const g = canvas.getContext('2d');
   let blob = await paraBlob(canvas, 'image/webp', 0.82);
   if (!blob || blob.type !== 'image/webp') {
     // sem WebP: JPG sobre fundo branco (JPG não guarda transparência)
@@ -499,7 +511,7 @@ async function prepararFoto(arquivo, ladoMax) {
   }
   for (const q of [0.72, 0.6, 0.45]) { if (blob.size <= 900_000) break; blob = await paraBlob(canvas, blob.type, q); }
   if (blob.size > 1_150_000) throw new Error('A foto ficou grande demais. Tente outra foto.');
-  return { blob, largura, altura };
+  return blob;
 }
 let aoEscolherFoto = null;
 function escolherFoto(ladoMax, moldura, pronto) {
@@ -539,7 +551,7 @@ function avisoProporcao(lugar, l, a) {
 function renderSite() {
   const { lugares, site } = E.dados;
   $('#abaSite').innerHTML = `
-    <p class="muted">As fotos da página da loja, fora as dos kits. Toque em <b>Trocar foto</b> e escolha a foto do celular: o painel ajusta o tamanho antes de enviar e a loja mostra a nova em até 1 minuto.</p>
+    <p class="muted">As fotos da página da loja, fora as dos kits. Toque em <b>Trocar foto</b> e escolha a foto do celular. Se ela não tiver a proporção do lugar, o painel completa o espaço com a própria foto desfocada, sem cortar nada, e mostra a prévia antes de enviar.</p>
     <ul class="site-lista">${lugares.map(l => {
       const troca = site[l.id], url = troca?.url || l.padrao;
       return `
@@ -561,15 +573,87 @@ function renderSite() {
     }).join('')}</ul>`;  // a moldura tem a proporção do lugar (pela CSSOM: o painel não aceita estilo escrito no HTML)
   $$('#abaSite [data-proporcao]').forEach(el => { el.style.aspectRatio = el.dataset.proporcao; });
 }
+// Foto fora da proporção do lugar: completa o espaço com a própria foto desfocada (como as fotos padrão do site).
+// Na proporção certa (até 6% de diferença): só reduz o tamanho.
+function ajustarAoLugar(img, lugar) {
+  const w = img.width || img.naturalWidth, h = img.height || img.naturalHeight;
+  const alvo = lugar.largura / lugar.altura, tem = w / h;
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  if (Math.abs(tem - alvo) / alvo < 0.06) {
+    const escala = Math.min(1, lugar.ladoMax / Math.max(w, h));
+    canvas.width = Math.round(w * escala); canvas.height = Math.round(h * escala);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { canvas, ajustada: false };
+  }
+  const W = canvas.width = lugar.largura, H = canvas.height = lugar.altura;
+  // fundo: a foto cobrindo o espaço, reduzida a poucos pixels e ampliada de novo (desfoque que funciona em qualquer celular)
+  const mini = document.createElement('canvas'), mw = 28, mh = Math.max(1, Math.round(28 * H / W));
+  mini.width = mw; mini.height = mh;
+  const cobre = Math.max(mw / w, mh / h);
+  mini.getContext('2d').drawImage(img, (mw - w * cobre) / 2, (mh - h * cobre) / 2, w * cobre, h * cobre);
+  g.drawImage(mini, 0, 0, W, H);
+  g.fillStyle = `rgba(20, 16, 13, ${lugar.escurecer ?? 0.12})`; g.fillRect(0, 0, W, H);
+  // a foto inteira, sem corte, na posição do lugar
+  const cabe = Math.min(W / w, H / h), dw = w * cabe, dh = h * cabe;
+  const x = lugar.posicao === 'direita' ? W - dw : (W - dw) / 2;
+  const y = lugar.posicao === 'cima' ? 0 : (H - dh) / 2;
+  // borda suave entre a foto e o preenchimento: a foto some aos poucos nos lados em que sobra espaço
+  const foto = document.createElement('canvas'); foto.width = Math.round(dw); foto.height = Math.round(dh);
+  const fg = foto.getContext('2d'); fg.imageSmoothingQuality = 'high';
+  fg.drawImage(img, 0, 0, foto.width, foto.height);
+  fg.globalCompositeOperation = 'destination-in';
+  const faixa = (x0, y0, x1, y1) => { const gr = fg.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); fg.fillStyle = gr; fg.fillRect(0, 0, foto.width, foto.height); };
+  const fx = foto.width * 0.1, fy = foto.height * 0.1;
+  if (x > 1) faixa(0, 0, fx, 0);
+  if (x + dw < W - 1) faixa(foto.width, 0, foto.width - fx, 0);
+  if (y > 1) faixa(0, 0, 0, fy);
+  if (y + dh < H - 1) faixa(0, foto.height, 0, foto.height - fy);
+  g.drawImage(foto, x, y, dw, dh);
+  return { canvas, ajustada: true, de: proporcaoDe(w, h) };
+}
+const dlgFotoSite = $('#dlgFotoSite');
+let fotoSite = null;   // { lugar, blob, largura, altura, url }
+function pedirFotoSite(lugar) { fotoSite = { lugar }; const c = $('#arquivoSite'); c.value = ''; c.click(); }
+$('#arquivoSite').addEventListener('change', async e => {
+  const arquivo = e.target.files?.[0];
+  if (!arquivo || !fotoSite) return;
+  const { lugar } = fotoSite;
+  aviso('Preparando a foto…');
+  try {
+    const img = await abrirImagem(arquivo);
+    const { canvas, ajustada, de } = ajustarAoLugar(img, lugar);
+    const blob = await codificar(canvas);
+    if (fotoSite.url) URL.revokeObjectURL(fotoSite.url);
+    fotoSite = { lugar, blob, largura: canvas.width, altura: canvas.height, url: URL.createObjectURL(blob) };
+    $('#fotoSiteTitulo').textContent = lugar.nome;
+    $('#previaSiteMoldura').style.aspectRatio = `${lugar.largura} / ${lugar.altura}`;
+    $('#previaSiteImg').src = fotoSite.url;
+    $('#previaSiteNota').textContent = ajustada
+      ? `A foto era ${de} e o lugar pede ${lugar.proporcao}. O painel completou o espaço com a própria foto desfocada, sem cortar nada. Assim fica no site (${canvas.width} × ${canvas.height} px).`
+      : `A foto já está na proporção certa (${lugar.proporcao}). Assim fica no site (${canvas.width} × ${canvas.height} px).`;
+    if (!dlgFotoSite.open) abrirFolha(dlgFotoSite);
+  } catch (err) { falhou(err.message ? err : new Error('Não foi possível abrir essa foto.')); }
+});
+$('#outraFotoSite').addEventListener('click', () => { if (fotoSite?.lugar) pedirFotoSite(fotoSite.lugar); });
+$('#enviarFotoSite').addEventListener('click', async e => {
+  if (!fotoSite?.blob) return;
+  const botao = e.currentTarget, { lugar, blob, largura, altura } = fotoSite;
+  botao.disabled = true; botao.textContent = 'Enviando…';
+  try {
+    const f = await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) });
+    await api('PUT', `site/${lugar.id}`, { foto: f.id });
+    dlgFotoSite.close();
+    await carregar();
+    aviso(`Foto trocada: ${lugar.nome}. A loja mostra em até 1 minuto.`);
+  } catch (err) { falhou(err); }
+  botao.disabled = false; botao.textContent = 'Usar esta';
+});
 $('#abaSite').addEventListener('click', async e => {
   const alvo = e.target.closest('[data-acao]');
   if (!alvo) return;
   const item = alvo.closest('[data-lugar]'), lugar = E.dados.lugares.find(l => l.id === item.dataset.lugar);
-  if (alvo.dataset.acao === 'trocar') {
-    escolherFoto(lugar.ladoMax, item.querySelector('.site-foto'), async f => {
-      try { await api('PUT', `site/${lugar.id}`, { foto: f.id }); await carregar(); aviso(`Foto trocada: ${lugar.nome}.`); } catch (err) { falhou(err); }
-    });
-  } else if (alvo.dataset.acao === 'padrao') {
+  if (alvo.dataset.acao === 'trocar') pedirFotoSite(lugar); else if (alvo.dataset.acao === 'padrao') {
     if (!confirmarNoBotao(alvo, 'Toque de novo')) return;
     try { await api('DELETE', `site/${lugar.id}`); await carregar(); aviso(`${lugar.nome}: voltou a foto padrão.`); } catch (err) { falhou(err); }
   }
@@ -710,7 +794,7 @@ function fecharFolha(dlg) {
   delete dlg.dataset.sair;
   dlg.close();
 }
-for (const dlg of [dlgKit, dlgProduto, dlgEscolher]) {
+for (const dlg of [dlgKit, dlgProduto, dlgEscolher, dlgFotoSite]) {
   dlg.addEventListener('click', e => { if (e.target.closest('[data-fechar]')) fecharFolha(dlg); });
   dlg.addEventListener('cancel', e => { e.preventDefault(); fecharFolha(dlg); });
   dlg.addEventListener('close', () => {
