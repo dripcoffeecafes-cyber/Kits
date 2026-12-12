@@ -478,6 +478,7 @@ $('#excluirProduto').addEventListener('click', async e => {
 // A foto é reduzida no próprio aparelho antes de subir (lado maior até ladoMax, WebP; JPG onde o aparelho não gera WebP).
 const paraBlob = (canvas, tipo, qualidade) => new Promise(ok => canvas.toBlob(ok, tipo, qualidade));
 async function prepararFoto(arquivo, ladoMax) {
+  if (arquivo.type && !arquivo.type.startsWith('image/')) throw new Error('Esse arquivo não é uma foto. Escolha uma imagem (JPG, PNG ou WebP).');
   let img;
   try { img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
   catch {
@@ -494,6 +495,7 @@ async function prepararFoto(arquivo, ladoMax) {
 }
 // Abre a foto escolhida já na posição certa (fotos do celular guardam a rotação à parte)
 async function abrirImagem(arquivo) {
+  if (arquivo.type && !arquivo.type.startsWith('image/')) throw new Error('Esse arquivo não é uma foto. Escolha uma imagem (JPG, PNG ou WebP).');
   try { return await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
   catch {
     return new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error('Não foi possível abrir essa foto.')); i.src = URL.createObjectURL(arquivo); });
