@@ -1,7 +1,7 @@
 # Cabeçalhos de segurança das telas do Painel dos kits (arquivos estáticos).
+# frame-ancestors: só o ERP de gestão pode abrir o painel num quadro (o mesmo endereço de ERP_ORIGENS no wrangler.jsonc).
 /painel/*
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://kits.bloomingclub.com.br; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
-  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https://kits.bloomingclub.com.br; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'self' https://cafes.bloomingclub.com.br; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow

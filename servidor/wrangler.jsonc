@@ -26,7 +26,12 @@
   ],
   "vars": {
     // Endereço da loja: único site que pode ler o catálogo e mandar pedidos pelo navegador.
-    "LOJA_URL": "https://kits.bloomingclub.com.br"
+    "LOJA_URL": "https://kits.bloomingclub.com.br",
+    // ERP de gestão (outro projeto): pode pedir a sessão do painel e abrir o painel num quadro. Mudou aqui, mude também
+    // o frame-ancestors em publico/_headers.
+    "ERP_ORIGENS": "https://cafes.bloomingclub.com.br",
+    // Projeto do Firebase do ERP: quem está logado nele e é membro ativo da equipe abre o painel dentro do ERP.
+    "FIREBASE_PROJETO": "producao-blooming-app"
   },
   "observability": {
     "enabled": true,

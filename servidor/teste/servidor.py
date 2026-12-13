@@ -152,4 +152,30 @@ confere(s.put(f'{BASE}/painel/api/produtos/{P["cafe"]}', json={'nome': 'Café Es
 confere(requests.get(f'{BASE}/api/foto/{f_larga}').status_code == 200, 'foto do site continua guardada')
 confere(s.delete(f'{BASE}/painel/api/site/capaLarga', headers=H).ok and requests.get(f'{BASE}/api/catalogo').json()['site'] == {}, 'volta à padrão')
 
+# --- painel dentro do ERP (login do Firebase): a sessão vai num cabeçalho, vale 12 h e não aparece em Ajustes
+import hashlib
+ERP = 'https://cafes.bloomingclub.com.br'
+r = requests.options(f'{BASE}/api/erp/sessao', headers={'Origin': ERP, 'Access-Control-Request-Method': 'POST'})
+confere(r.status_code == 204 and r.headers.get('Access-Control-Allow-Origin') == ERP, 'ERP pode pedir a sessão')
+r = requests.options(f'{BASE}/api/erp/sessao', headers={'Origin': 'https://outro.site', 'Access-Control-Request-Method': 'POST'})
+confere('Access-Control-Allow-Origin' not in r.headers, 'outro site não pode pedir a sessão')
+r = requests.post(f'{BASE}/api/erp/sessao', json={'firebaseToken': 'a.b.c'}, headers={'Origin': ERP})
+confere(r.status_code == 403 and r.headers.get('Access-Control-Allow-Origin') == ERP, f'token do Firebase falso é recusado ({r.status_code})')
+r = requests.post(f'{BASE}/api/erp/sessao', json={}, headers={'Origin': ERP}); confere(r.status_code == 403, 'sem token é recusado')
+def sessao_erp(idade_h):
+    i, seg = hashlib.sha256(f'i{idade_h}'.encode()).hexdigest()[:24], hashlib.sha256(f's{idade_h}'.encode()).hexdigest()
+    sql("INSERT INTO aparelhos (id, segredo, codigo, nome, navegador, situacao, criado_em) VALUES (?, ?, '', 'Sistema de gestão', 'ERP', 'liberado', strftime('%Y-%m-%dT%H:%M:%fZ','now', ?))",
+        [i, hashlib.sha256(seg.encode()).hexdigest(), f'-{idade_h} hours'])
+    return {'X-Kits-Sessao': f'{i}.{seg}'}
+nova, velha = sessao_erp(1), sessao_erp(13)
+r = requests.get(f'{BASE}/painel/api/dados', headers=nova); d = r.json()
+confere(r.status_code == 200 and len(d['produtos']) > 0, 'sessão do ERP abre o painel sem cookie')
+confere(all(a['nome'] != 'Sistema de gestão' for a in d['aparelhos']), 'sessão do ERP não aparece em Ajustes')
+confere(requests.get(f'{BASE}/painel/api/dados', headers=velha).status_code == 401, 'sessão do ERP vence em 12 h')
+r = requests.put(f'{BASE}/painel/api/produtos/{P["cafe"]}', json={'nome': 'Café Especial 250g', 'categoria': 'Cafés', 'preco': 5990, 'moagem': True}, headers={**H, **nova})
+confere(r.ok, f'sessão do ERP comanda igual ({r.status_code} {r.text[:80]})')
+confere(requests.put(f'{BASE}/painel/api/produtos/{P["cafe"]}', json={'nome': 'X', 'categoria': 'Cafés'}, headers={**H, **velha}).status_code == 401, 'sessão vencida não comanda')
+r = requests.get(f'{BASE}/painel/'); csp = r.headers.get('Content-Security-Policy', '')
+confere(f"frame-ancestors 'self' {ERP}" in csp and 'X-Frame-Options' not in r.headers, 'só o ERP abre o painel num quadro')
+
 print(f'TUDO CERTO: {ok} conferências')

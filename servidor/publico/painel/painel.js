@@ -24,6 +24,16 @@ const E = { dados: null, aba: 'kits', kit: null, produto: null, escolher: null, 
 
 // ---------------- Servidor ----------------
 class SemAcesso extends Error {}
+// Aberto dentro do ERP: a sessão chega no endereço (#erp=...) e vai em cada pedido num cabeçalho, porque num quadro de
+// outro site o navegador não manda cookie. Fica só nesta aba.
+let sessaoErp = '';
+try {
+  const m = location.hash.match(/^#erp=([a-f0-9]{24}\.[a-f0-9]{64})$/);
+  if (m) { sessaoErp = m[1]; sessionStorage.setItem('kits-erp', sessaoErp); history.replaceState(null, '', location.pathname); }
+  else if (window.parent !== window) sessaoErp = sessionStorage.getItem('kits-erp') || '';
+} catch { /* sem armazenamento: vale só enquanto a página está aberta */ }
+const noErp = !!sessaoErp;
+const cabSessao = () => (sessaoErp ? { 'X-Kits-Sessao': sessaoErp } : {});
 async function api(metodo, rota, corpo, cabecalhos = {}) {
   const arquivo = corpo instanceof Blob;
   let r;
@@ -31,7 +41,7 @@ async function api(metodo, rota, corpo, cabecalhos = {}) {
     r = await fetch(`api/${rota}`, {
       method: metodo,
       credentials: 'same-origin',
-      headers: { 'X-Painel': '1', ...(corpo !== undefined && !arquivo ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
+      headers: { 'X-Painel': '1', ...cabSessao(), ...(corpo !== undefined && !arquivo ? { 'Content-Type': 'application/json' } : {}), ...cabecalhos },
       body: corpo === undefined ? undefined : arquivo ? corpo : JSON.stringify(corpo),
     });
   } catch {
@@ -83,9 +93,11 @@ async function mostrarEntrada(sessao) {
   clearTimeout(timerEspera);
   $$('dialog[open]').forEach(d => d.close());
   let s = sessao;
-  if (!s) { try { s = await (await fetch('api/sessao', { credentials: 'same-origin' })).json(); } catch { s = { situacao: 'sem' }; } }
+  if (!s) { try { s = await (await fetch('api/sessao', { credentials: 'same-origin', headers: cabSessao() })).json(); } catch { s = { situacao: 'sem' }; } }
   if (s.situacao === 'liberado') return abrirPainel();
   mostrarTela('telaEntrada');
+  $('#erpVencido').hidden = !noErp;
+  if (noErp) { $('#formAcesso').hidden = true; $('#esperando').hidden = true; return; }
   $('#formAcesso').hidden = s.situacao === 'pendente';
   $('#esperando').hidden = s.situacao !== 'pendente';
   if (s.situacao === 'pendente') {

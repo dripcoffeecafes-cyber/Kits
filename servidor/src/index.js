@@ -219,15 +219,17 @@ function conferirOrigem(request) {
 }
 
 async function aparelhoDaRequisicao(request, env, ctx) {
-  const valor = lerCookie(request, COOKIE);
+  // dentro do ERP o painel abre num quadro de outro site, onde o navegador não manda cookie: a sessão vem num cabeçalho
+  const valor = request.headers.get('X-Kits-Sessao') || lerCookie(request, COOKIE);
   const ponto = valor.indexOf('.');
   if (ponto < 1) return null;
   const id = valor.slice(0, ponto), segredo = valor.slice(ponto + 1);
   if (!/^[a-f0-9]{24}$/.test(id) || !/^[a-f0-9]{64}$/.test(segredo)) return null;
-  const a = await env.DB.prepare('SELECT id, segredo, codigo, nome, situacao, criado_em, usado_em FROM aparelhos WHERE id = ?').bind(id).first();
+  const a = await env.DB.prepare('SELECT id, segredo, codigo, nome, navegador, situacao, criado_em, usado_em FROM aparelhos WHERE id = ?').bind(id).first();
   if (!a || !(await iguais(hex(await sha256(segredo)), a.segredo))) return null;
   const t = Date.now();
   if (a.situacao === 'pendente' && t - Date.parse(a.criado_em) > HORAS_PENDENTE * 3600e3) return null;
+  if (a.navegador === NAV_ERP) return t - Date.parse(a.criado_em) > HORAS_ERP * 3600e3 ? null : a;
   if (a.situacao === 'liberado') {
     const ultimo = Date.parse(a.usado_em || a.criado_em);
     if (t - ultimo > DIAS_SEM_USO * 86400e3) return null;
@@ -262,6 +264,63 @@ async function pedirAcesso(request, env) {
   return json({ situacao: 'pendente', codigo, nome }, 201, { 'Set-Cookie': cookieAparelho(request, `${id}.${segredo}`) });
 }
 
+// ---------------- Painel dentro do ERP ----------------
+// O ERP (cafes.bloomingclub.com.br, de outro projeto) não tem servidor: manda o ID token do Firebase de quem está logado.
+// Aqui se confere a assinatura do Google, o projeto e a validade, e se a pessoa é membro ativo da equipe
+// (membros/{uid}.ativo no Firestore, lido com o próprio token). Em troca sai o endereço do painel com uma sessão de 12 h,
+// para o ERP abrir num quadro (iframe). Mesma peça do robô de atendimento (repositório atendimento-ia).
+const NAV_ERP = 'ERP', HORAS_ERP = 12;
+const JWK_FIREBASE = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let cacheJwk = { ate: 0, chaves: [] };
+async function chavesFirebase() {
+  if (cacheJwk.ate > Date.now()) return cacheJwk.chaves;
+  const r = await fetch(JWK_FIREBASE);
+  if (!r.ok) throw new Error(`chaves do Google: HTTP ${r.status}`);
+  const idade = Number((r.headers.get('cache-control') || '').match(/max-age=(\d+)/)?.[1] || 3600);
+  cacheJwk = { ate: Date.now() + Math.min(idade, 21600) * 1000, chaves: (await r.json()).keys || [] };
+  return cacheJwk.chaves;
+}
+const b64bytes = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const deB64 = t => new TextDecoder().decode(b64bytes(t));
+async function membroFirebase(env, token) {
+  const projeto = env.FIREBASE_PROJETO;
+  if (!projeto) throw new Error('FIREBASE_PROJETO não configurado');
+  const partes = String(token || '').split('.');
+  if (partes.length !== 3) throw new Error('token inválido');
+  const cab = JSON.parse(deB64(partes[0])), dados = JSON.parse(deB64(partes[1]));
+  if (cab.alg !== 'RS256' || !cab.kid) throw new Error('token inválido');
+  const jwk = (await chavesFirebase()).find(k => k.kid === cab.kid);
+  if (!jwk) throw new Error('token com chave desconhecida');
+  const chave = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', chave, b64bytes(partes[2]), new TextEncoder().encode(`${partes[0]}.${partes[1]}`));
+  if (!ok) throw new Error('assinatura do token inválida');
+  const t = Math.floor(Date.now() / 1000);
+  if (dados.aud !== projeto || dados.iss !== `https://securetoken.google.com/${projeto}`) throw new Error('token de outro projeto');
+  if (!(dados.exp > t) || dados.iat > t + 300 || !dados.sub) throw new Error('token vencido');
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projeto}/databases/(default)/documents/membros/${encodeURIComponent(dados.sub)}`,
+    { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error('acesso não liberado');
+  if ((await r.json()).fields?.ativo?.booleanValue !== true) throw new Error('acesso não liberado');
+}
+const origensErp = env => String(env.ERP_ORIGENS || '').split(/[\s,]+/).filter(o => /^https:\/\/[^/]+$/.test(o));
+function corsErp(request, env) {
+  const origem = request.headers.get('Origin');
+  return origem && origensErp(env).includes(origem) ? { 'Access-Control-Allow-Origin': origem, Vary: 'Origin' } : { Vary: 'Origin' };
+}
+async function sessaoDoErp(request, env) {
+  const cab = corsErp(request, env);
+  const c = await lerJson(request, 6000);
+  try { await membroFirebase(env, c.firebaseToken); }
+  catch (e) { console.log(JSON.stringify({ evento: 'sessao ERP recusada', motivo: String(e.message || e) })); return json({ erro: 'Acesso não liberado.' }, 403, cab); }
+  const id = aleatorio(12), segredo = aleatorio(32), t = agora();
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM aparelhos WHERE navegador = ? AND criado_em < ?`).bind(NAV_ERP, new Date(Date.now() - HORAS_ERP * 3600e3).toISOString()),
+    env.DB.prepare(`INSERT INTO aparelhos (id, segredo, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em) VALUES (?, ?, '', 'Sistema de gestão', ?, 'liberado', ?, ?, 'login do ERP', ?)`)
+      .bind(id, hex(await sha256(segredo)), NAV_ERP, t, t, t),
+  ]);
+  return json({ url: `${new URL(request.url).origin}/painel/#erp=${id}.${segredo}`, validadeHoras: HORAS_ERP }, 201, cab);
+}
+
 const sessao = a => (!a || a.situacao === 'bloqueado' ? { situacao: 'sem' }
   : a.situacao === 'pendente' ? { situacao: 'pendente', codigo: a.codigo, nome: a.nome }
     : { situacao: 'liberado', nome: a.nome });
@@ -276,7 +335,7 @@ async function dadosDoPainel(request, env, aparelho) {
          FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
     env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
     env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
-    env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' ORDER BY criado_em`),
+    env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
   ]);
   const porKit = new Map();
   for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
@@ -544,7 +603,7 @@ async function painel(request, env, ctx, rota, metodo) {
     }
     if (!m[2] && metodo === 'DELETE') {
       if (alvo.situacao === 'liberado') {
-        const outros = await env.DB.prepare(`SELECT COUNT(*) AS n FROM aparelhos WHERE situacao = 'liberado' AND id != ?`).bind(alvo.id).first();
+        const outros = await env.DB.prepare(`SELECT COUNT(*) AS n FROM aparelhos WHERE situacao = 'liberado' AND navegador != '${NAV_ERP}' AND id != ?`).bind(alvo.id).first();
         if (!outros.n) throw new Recusa(409, 'Este é o único aparelho liberado. Libere outro antes de tirar o acesso deste.');
       }
       await env.DB.batch([
@@ -561,6 +620,10 @@ async function rotear(request, env, ctx) {
   const url = new URL(request.url);
   const caminho = url.pathname, metodo = request.method;
   if (caminho.startsWith('/api/')) {
+    if (caminho === '/api/erp/sessao') {
+      if (metodo === 'OPTIONS') return new Response(null, { status: 204, headers: { ...corsErp(request, env), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
+      if (metodo === 'POST') return sessaoDoErp(request, env);
+    }
     if (metodo === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { ...cors(request, env), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
     }

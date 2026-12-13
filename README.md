@@ -21,6 +21,13 @@ Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais 
 - Sem senha e liberada para o Google (`robots.txt` com o `sitemap.xml`, canonical no `index.html`). Os pedidos entram no painel como reais (`emConstrucao: false` no `loja.js`; `true` volta a marcá-los como teste).
 - Fechar de novo: reverter o commit da abertura no GitHub (volta a entrada fechada, o noindex e o modo construção).
 
+## Painel dentro do ERP de gestão (13/12/2026)
+- O ERP (cafes.bloomingclub.com.br, repositório controle-producao, de outro projeto) abre o painel num quadro (iframe), igual ao painel do endereço direto.
+- Como entra: o ERP manda `POST https://kits.cafes-a81.workers.dev/api/erp/sessao` com o corpo `{"firebaseToken": "<ID token do Firebase>"}` (no ERP: `await auth.currentUser.getIdToken()`), sem cabeçalho Authorization. O servidor confere o token (assinatura do Google, projeto `FIREBASE_PROJETO`, validade) e se a pessoa é membro ativo (`membros/{uid}.ativo`). Resposta 201: `{"url": ".../painel/#erp=<sessão>", "validadeHoras": 12}`; o ERP põe a `url` no `src` do iframe. Recusa: 403.
+- A sessão vale 12 h, vai em cada pedido no cabeçalho `X-Kits-Sessao` (num quadro de outro site o navegador não manda cookie) e fica na tabela aparelhos com navegador `ERP`, fora da lista de Ajustes. Vencida, o painel pede para abrir de novo pelo sistema.
+- Quem pode abrir num quadro e pedir sessão: `ERP_ORIGENS` (wrangler.jsonc) e o `frame-ancestors` de `servidor/publico/_headers`. Mudou um, mude o outro.
+- Mudança no painel é feita aqui; o ERP só abre o quadro.
+
 ## Mexer e voltar atrás
 - Loja: commit no `main` publica em cerca de um minuto. Voltar: reverter o commit.
 - Servidor: `cd servidor && npm install && npx wrangler dev` roda no computador com um banco de teste; `npm run teste` confere a regra de preço; `teste/servidor.py`, `teste/telas_painel.py` e `teste/telas_loja.py` conferem o servidor e as telas contra esse servidor local, nunca contra o que está no ar (como rodar: começo de cada arquivo). Publicar: commit no `main` que mexe em `servidor/` ou em `regras.js` e, em seguida, o Claude dispara o build pelo conector do Cloudflare (Workers Builds do Worker `kits`, ramo `main`) e confere a versão no ar. O disparo não é automático: em 12/12/2026 o commit não publicou sozinho, pelo visto porque o aplicativo do Cloudflare no GitHub não enxerga este repositório; se um dia ele ganhar esse acesso, a publicação passa a sair a cada commit, sem mudar mais nada. Voltar uma versão publicada: painel do Cloudflare > Workers > kits > Deployments > Rollback, ou reverter o commit.
