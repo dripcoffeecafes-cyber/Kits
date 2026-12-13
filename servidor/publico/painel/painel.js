@@ -228,7 +228,7 @@ function renderKits() {
   $('#abaKits').innerHTML = `
     <div class="lista-topo">
       <p class="muted">A loja mostra os kits ligados, com foto e preço, nesta ordem.</p>
-      <button type="button" class="btn btn-cheio" data-acao="novo-kit">+ Kit</button>
+      <span class="botoes-linha"><button type="button" class="btn" data-acao="catalogo">Catálogo PDF</button><button type="button" class="btn btn-cheio" data-acao="novo-kit">+ Kit</button></span>
     </div>${lista}`;
 }
 $('#abaKits').addEventListener('click', async e => {
@@ -236,6 +236,7 @@ $('#abaKits').addEventListener('click', async e => {
   if (!alvo) return;
   const id = alvo.closest('[data-id]')?.dataset.id;
   if (alvo.dataset.acao === 'novo-kit') abrirKit(null);
+  else if (alvo.dataset.acao === 'catalogo') abrirFolha($('#dlgCatalogo'));
   else if (alvo.dataset.acao === 'abrir-kit') abrirKit(E.dados.kits.find(k => k.id === id));
   else if (alvo.dataset.acao === 'subir' || alvo.dataset.acao === 'descer') {
     const kits = E.dados.kits, i = kits.findIndex(k => k.id === id), j = i + (alvo.dataset.acao === 'subir' ? -1 : 1);
@@ -978,3 +979,77 @@ for (const dlg of [dlgKit, dlgProduto, dlgEscolher, dlgFotoSite]) {
 }
 
 mostrarEntrada();
+
+// ---------------- Catálogo em PDF (Adriano, 13/12) ----------------
+// Os kits que estão na loja (ligados, com foto e preço), na ordem da vitrine, e no fim os itens que dá para tirar ou
+// acrescentar nos kits personalizáveis. Monta páginas A4 e abre a impressão do aparelho: lá se escolhe "Salvar como PDF".
+// Com preço ou sem preço (para quem negocia o valor na conversa). Identidade: kit de marca da Blooming (a do painel).
+const CAT_WHATS = '(54) 99708-1666', CAT_SITE = 'kits.bloomingclub.com.br';
+const kitsDaLoja = () => E.dados.kits.filter(k => k.naLoja && k.foto && precoKit(k) != null);
+const emGrupos = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n));
+function montarCatalogo(comPreco) {
+  const kits = kitsDaLoja();
+  const ids = new Set();
+  for (const k of kits) {
+    k.itens.filter(i => i.retiravel).forEach(i => ids.add(i.produto));
+    k.opcionais.forEach(o => ids.add(o.produto));
+  }
+  const extras = E.dados.categorias.flatMap(cat => [...ids].map(produto).filter(p => p && p.preco > 0 && p.categoria === cat).sort(porNome));
+  const mes = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const rodape = n => `<footer class="cat-rodape"><span>${CAT_SITE} · WhatsApp ${CAT_WHATS}</span><span>${n}</span></footer>`;
+  let n = 1;
+  const capa = `<section class="cat-pag cat-capa">
+      <img class="cat-logo" src="logo.svg" alt="Blooming Club">
+      <div class="cat-capa-texto">
+        <p class="cat-sobre">Catálogo</p>
+        <h1>Kits de presente</h1>
+        <p>Cafés especiais de origem única, microlotes acima de 85 pontos do Sul de Minas e da Região Vulcânica, com xícaras e acessórios para presentear.</p>
+        <p class="cat-mes">${esc(mes.charAt(0).toUpperCase() + mes.slice(1))}${comPreco ? '' : ' · valores sob consulta'}</p>
+      </div>
+      <div class="cat-contato"><b>Peça pelo WhatsApp ${CAT_WHATS}</b><span>ou escolha e personalize o seu em ${CAT_SITE}</span></div>
+    </section>`;
+  const kitHtml = k => {
+    const personalizavel = k.itens.some(i => i.retiravel) || k.opcionais.some(o => produto(o.produto)?.preco > 0);
+    return `<article class="cat-kit">
+      <img class="cat-kit-foto" src="${esc(k.fotoUrl)}" alt="">
+      <div class="cat-kit-info">
+        <h2>${esc(k.nome)}</h2>
+        ${comPreco ? `<p class="cat-preco">${dinheiro(precoKit(k))}</p>` : ''}
+        ${k.texto ? `<p class="cat-texto">${esc(k.texto)}</p>` : ''}
+        <ul>${k.itens.map(i => produto(i.produto)).map((p, x) => (p ? `<li>${k.itens[x].qtd}× ${esc(p.nome)}</li>` : '')).join('')}</ul>
+        ${personalizavel ? '<p class="cat-selo">Personalizável: dá para tirar ou acrescentar itens</p>' : ''}
+      </div>
+    </article>`;
+  };
+  const paginasKits = emGrupos(kits, 2).map(g => `<section class="cat-pag cat-kits">${g.map(kitHtml).join('')}${rodape(++n)}</section>`).join('');
+  const paginasExtras = emGrupos(extras, 12).map((g, i) => `<section class="cat-pag cat-extras">
+      ${i === 0 ? `<h2 class="cat-cabeca">Deixe do seu jeito</h2><p class="cat-intro">Nos kits personalizáveis, estes itens podem sair ou entrar${comPreco ? ', e o valor do kit se ajusta' : ''}.</p>` : ''}
+      <div class="cat-grade">${g.map(p => `<div class="cat-item">
+        ${p.fotoUrl ? `<img src="${esc(p.fotoUrl)}" alt="">` : `<span class="cat-sem-foto">${esc(p.nome.charAt(0))}</span>`}
+        <b>${esc(p.nome)}</b>${comPreco ? `<small>${dinheiro(p.preco)}</small>` : ''}
+      </div>`).join('')}</div>${rodape(++n)}</section>`).join('');
+  return { html: capa + paginasKits + paginasExtras, kits: kits.length };
+}
+async function imprimirCatalogo(comPreco) {
+  const { html, kits } = montarCatalogo(comPreco);
+  if (!kits) { aviso('Nenhum kit na loja ainda: ligue um kit, com foto e preço, para gerar o catálogo.'); return; }
+  let el = $('#catalogo');
+  if (!el) { el = document.createElement('div'); el.id = 'catalogo'; document.body.append(el); }
+  el.innerHTML = html;
+  aviso('Montando o catálogo…');
+  // espera as fotos carregarem (no máximo 10 s) antes de abrir a impressão
+  await Promise.race([
+    Promise.all([...el.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))),
+    new Promise(r => setTimeout(r, 10000)),
+  ]);
+  document.body.classList.add('imprimindo');
+  const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
+  window.addEventListener('afterprint', fim);
+  window.print();
+}
+$('#dlgCatalogo').addEventListener('click', e => {
+  const b = e.target.closest('[data-catalogo]');
+  if (!b) return;
+  $('#dlgCatalogo').close();
+  imprimirCatalogo(b.dataset.catalogo === 'com');
+});

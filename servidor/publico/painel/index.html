@@ -242,6 +242,22 @@
       <button type="button" class="btn" id="outraFotoSite">Escolher outra foto</button>
     </div>
   </dialog>
+  <!-- Catálogo em PDF: com ou sem preço -->
+  <dialog id="dlgCatalogo" class="folha" aria-labelledby="catalogoTitulo">
+    <header class="folha-topo">
+      <button type="button" class="fechar" data-fechar aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 id="catalogoTitulo">Catálogo PDF</h2>
+    </header>
+    <div class="folha-corpo">
+      <p class="muted">Os kits que estão na loja, nesta ordem, e no fim os itens que dá para tirar ou acrescentar. Na tela de impressão que abre, escolha <b>Salvar como PDF</b>.</p>
+      <div class="catalogo-ops">
+        <button type="button" class="btn btn-cheio btn-bloco" data-catalogo="com">Com preço</button>
+        <button type="button" class="btn btn-bloco" data-catalogo="sem">Sem preço</button>
+      </div>
+    </div>
+  </dialog>
   <script type="module" src="painel.js"></script>
 </body>
 </html>
