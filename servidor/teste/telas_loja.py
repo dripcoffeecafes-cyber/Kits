@@ -37,7 +37,14 @@ with sync_playwright() as p:
     pg.wait_for_timeout(500)
     pg.screenshot(path=f'{TELAS}/l02-kits.png')
     # abre o kit pela foto
+    # tocar na foto do cartão só amplia a foto do kit
     pg.click('#kitsProntos .kp:has-text("Kit Pausa") .kp-foto')
+    expect(pg.locator('#folhaFoto')).to_be_visible(); expect(pg.locator('#folhaFotoNome')).to_have_text('Kit Pausa')
+    pg.wait_for_timeout(250); pg.screenshot(path=f'{TELAS}/l02c-foto-kit.png')
+    pg.locator('#folhaFoto').click(); expect(pg.locator('#folhaFoto')).to_be_hidden()
+    # Personalizar aparece escrito também no celular
+    expect(pg.locator('#kitsProntos .kp:has-text("Kit Pausa") .kp-personalizar span')).to_be_visible()
+    pg.click('#kitsProntos .kp:has-text("Kit Pausa") .kp-personalizar')
     # personalizar também pede a moagem antes, sem nada marcado
     expect(pg.locator('#folhaMoagem')).to_be_visible()
     expect(pg.locator('#folhaSeguir')).to_have_text('Escolha a moagem')

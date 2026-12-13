@@ -137,7 +137,7 @@ section[id] { scroll-margin-top: 120px; }
 .fileira { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(168px, 46%); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 6px; }
 .fileira::-webkit-scrollbar { display: none; }
 .kp { scroll-snap-align: start; display: flex; flex-direction: column; min-width: 0; }
-.kp-foto { position: relative; display: block; padding: 0; border: 0; background: none; border-radius: var(--r-p); overflow: hidden; color: #fff; }
+.kp-foto { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: var(--r-p); overflow: hidden; color: #fff; text-align: left; font: inherit; cursor: zoom-in; }
 .kp-foto .vaga-img, .kp-foto .vaga-vazia { aspect-ratio: 3 / 4; }
 .kp-foto .vaga-vazia { position: relative; inset: auto; width: 100%; }
 .kp-foto .vaga-img { height: auto; }
@@ -151,8 +151,9 @@ section[id] { scroll-margin-top: 120px; }
 .kp-ver { align-self: flex-start; border: 0; background: none; padding: 4px 2px 0; font: inherit; font-size: 12.5px; color: var(--acento-escuro); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .kp-botoes { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
 .kp-botoes .pilula { flex: 1; min-height: 42px; padding: 0 12px; font-size: 14px; }
-.kp-personalizar { flex: 0 0 42px !important; padding: 0 !important; gap: 6px; }
-.kp-personalizar span { display: none; }
+.kp-personalizar { gap: 5px; }
+.kp-botoes { flex-direction: column; }   /* celular: os dois escritos, um embaixo do outro */
+.kp-botoes .pilula { flex: none; width: 100%; white-space: nowrap; }
 
 /* História */
 .historia { display: grid; gap: 22px; }
@@ -419,6 +420,8 @@ body[data-etapa="enviado"] .barra { display: none; }
   .cats-vitrine { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cat-tile .vaga { aspect-ratio: 4 / 5; }
   .passos4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kp-botoes { flex-direction: row; }
+  .kp-botoes .pilula { flex: 1; width: auto; }
   .entrega-vitrine { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 30px 28px; }
   .moagens { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 380px; }
   .cartao-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
@@ -446,8 +449,6 @@ body[data-etapa="enviado"] .barra { display: none; }
   .kp h3 { font-size: 17px; }
   .kp-preco { font-size: 18px; }
   .kp-botoes .pilula { min-height: 46px; font-size: 15px; }
-  .kp-personalizar { flex: 1 !important; padding: 0 14px !important; }
-  .kp-personalizar span { display: inline; }
   .historia { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
   .cat-tile .vaga { aspect-ratio: 4 / 3; }
   .banner { min-height: 480px; align-items: center; }
@@ -531,6 +532,7 @@ body[data-etapa="enviado"] .barra { display: none; }
 .foto-grande::backdrop { background: rgba(40, 40, 40, .6); }
 .foto-grande[open] { animation: foto-abre .18s ease-out; }
 @keyframes foto-abre { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
-.foto-grande img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--cinza); border-radius: 10px; }
+.foto-grande img { display: block; width: 100%; max-height: 74vh; object-fit: contain; background: var(--cinza); border-radius: 10px; }
 .foto-grande p { margin: 12px 44px 0 2px; font-size: 15px; }
 .foto-grande .folha-fechar { top: auto; bottom: 8px; }
+.como-botoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }

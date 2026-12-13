@@ -168,11 +168,11 @@ function renderKits() {
     const muda = personalizavel(k) || k.itens.some(i => i.moagem);
     return `
     <article class="kp">
-      <a class="kp-foto" href="#kit/${esc(k.id)}" aria-label="Ver o ${esc(k.nome)}">
+      <button type="button" class="kp-foto" data-ampliar="${esc(k.foto.url)}" data-nome="${esc(k.nome)}" aria-label="Ver a foto do ${esc(k.nome)} maior">
         <img class="vaga-img" src="${esc(k.foto.url)}" alt="${esc(k.nome)}" width="${k.foto.largura || 3}" height="${k.foto.altura || 4}" loading="lazy" decoding="async">
         ${personalizavel(k) ? '<span class="kp-selo">Personalizável</span>' : ''}
         <span class="kp-sobre"><h3>${esc(k.nome)}</h3><span class="kp-preco">${dinheiro(k.preco)}</span></span>
-      </a>
+      </button>
       <p class="kp-itens">${k.itens.map(i => `${i.qtd}× ${esc(i.nome)}`).join(' · ')}</p>
       <button type="button" class="kp-ver" data-ver-itens hidden>ver todos</button>
       <div class="kp-botoes">
@@ -574,8 +574,8 @@ document.addEventListener('click', e => {
     comprarDireto(direto.dataset.direto, {});
     return;   // o link segue para #kit/<id>/2
   }
-  // "Personalizar" (e a foto do cartão, que leva ao mesmo lugar): com café em pacote, a moagem vem antes, como no "Comprar"
-  const personalizar = e.target.closest('.kp-personalizar, .kp-foto');
+  // "Personalizar": com café em pacote, a moagem vem antes, como no "Comprar" (a foto do cartão só amplia: data-ampliar)
+  const personalizar = e.target.closest('.kp-personalizar');
   if (personalizar) {
     const kit = acharKit((personalizar.getAttribute('href') || '').replace('#kit/', ''));
     if (kit && cafesDoKit(kit).length) { e.preventDefault(); abrirFolhaMoagem(kit, 'personalizar'); return; }
