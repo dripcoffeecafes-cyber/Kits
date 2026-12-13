@@ -222,6 +222,16 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .marcar small.atencao { color: var(--mel); }
 .escolher-linha { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--line-suave); background: var(--surface); text-align: left; }
 .escolher-linha:disabled { opacity: .45; }
+.escolher-linha .caixa { flex: none; width: 22px; height: 22px; border: 1.5px solid var(--ink); border-radius: 4px; display: grid; place-items: center; }
+.escolher-linha .caixa svg { width: 14px; height: 14px; fill: none; stroke: var(--bg); stroke-width: 3; visibility: hidden; }
+.escolher-linha[aria-pressed="true"] { background: var(--line-suave); }
+.escolher-linha[aria-pressed="true"] .caixa { background: var(--ink); }
+.escolher-linha[aria-pressed="true"] .caixa svg { visibility: visible; }
+.escolher-acoes { display: flex; justify-content: flex-end; gap: 16px; margin: 4px 0 -12px; }
+.cat-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cat-linha .btn-texto { padding: 6px 2px; font-size: 13px; }
+.folha-rodape { position: sticky; bottom: 0; z-index: 2; padding: 10px 16px calc(10px + var(--seguro-baixo)); background: var(--bg); border-top: 1px solid var(--line); }
+.folha-rodape .btn { max-width: 608px; margin: 0 auto; display: flex; }
 .escolher-grupo { border: 1px solid var(--line); margin-bottom: 12px; }
 .escolher-grupo .escolher-linha:last-child { border-bottom: 0; }
 

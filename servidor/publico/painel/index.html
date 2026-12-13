@@ -131,14 +131,14 @@
           <h3>O que vem no kit</h3>
           <p class="muted">Marque <b>pode retirar</b> nos itens que o cliente pode tirar. Cada unidade tirada desconta o preço avulso do produto.</p>
           <ul id="kitItens" class="linhas"></ul>
-          <button type="button" class="btn" data-acao="escolher-item">+ Produto do kit</button>
+          <button type="button" class="btn" data-acao="escolher-item">+ Produtos do kit</button>
         </section>
 
         <section class="bloco">
           <h3>O cliente pode incluir</h3>
           <p class="muted">Produtos que o cliente pode acrescentar ao kit. Cada unidade soma o preço avulso do produto.</p>
           <ul id="kitOpcionais" class="linhas"></ul>
-          <button type="button" class="btn" data-acao="escolher-opcional">+ Opcional</button>
+          <button type="button" class="btn" data-acao="escolher-opcional">+ Opcionais</button>
         </section>
 
         <p class="erro" id="erroKit" role="alert"></p>
@@ -201,8 +201,15 @@
       <label class="campo"><span>Procurar</span>
         <input id="escolherBusca" type="search" autocomplete="off" placeholder="Nome do produto">
       </label>
+      <div class="escolher-acoes">
+        <button type="button" class="btn-texto" data-acao="marcar-todos">Marcar todos</button>
+        <button type="button" class="btn-texto" data-acao="desmarcar-todos" hidden>Desmarcar todos</button>
+      </div>
       <div id="escolherLista"></div>
     </div>
+    <footer class="folha-rodape">
+      <button type="button" class="btn btn-cheio btn-bloco" id="escolherAdicionar" disabled>Marque os produtos</button>
+    </footer>
   </dialog>
 
   <div id="aviso" class="aviso" role="status" hidden></div>

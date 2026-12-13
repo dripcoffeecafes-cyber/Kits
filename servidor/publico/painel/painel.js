@@ -20,7 +20,7 @@ const novoId = () => crypto.randomUUID();
 const ICONE_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const ICONE_FOTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3.2"/></svg>';
 
-const E = { dados: null, aba: 'kits', kit: null, produto: null, escolher: null, mudou: false };
+const E = { dados: null, aba: 'kits', kit: null, produto: null, escolher: null, marcados: new Set(), mudou: false };
 
 // ---------------- Servidor ----------------
 class SemAcesso extends Error {}
@@ -340,12 +340,20 @@ $('#excluirKit').addEventListener('click', async e => {
 
 // ---------------- Escolher produto para o kit ----------------
 const dlgEscolher = $('#dlgEscolher');
+const ICONE_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function abrirEscolher(lista) {
   E.escolher = lista;
-  $('#escolherTitulo').textContent = lista === 'itens' ? 'Produto do kit' : 'Opcional do kit';
+  E.marcados = new Set();
+  $('#escolherTitulo').textContent = lista === 'itens' ? 'Produtos do kit' : 'Opcionais do kit';
   $('#escolherBusca').value = '';
   renderEscolher();
   abrirFolha(dlgEscolher);
+}
+// Produtos que aparecem na lista agora (respeita a busca) e ainda não estão no kit.
+function livresVisiveis(cat) {
+  const busca = $('#escolherBusca').value.trim().toLowerCase();
+  const ja = new Set(E.kit[E.escolher].map(x => x.produto));
+  return E.dados.produtos.filter(p => (!cat || p.categoria === cat) && (!busca || p.nome.toLowerCase().includes(busca)) && !ja.has(p.id));
 }
 function renderEscolher() {
   const busca = $('#escolherBusca').value.trim().toLowerCase();
@@ -353,21 +361,56 @@ function renderEscolher() {
   const grupos = E.dados.categorias.map(cat => {
     const ps = E.dados.produtos.filter(p => p.categoria === cat && (!busca || p.nome.toLowerCase().includes(busca))).sort(porNome);
     if (!ps.length) return '';
-    return `<h3 class="cat-titulo">${esc(cat)}</h3><div class="escolher-grupo">${ps.map(p => `
-      <button type="button" class="escolher-linha" data-id="${esc(p.id)}" ${ja.has(p.id) ? 'disabled' : ''}>
+    const livres = ps.filter(p => !ja.has(p.id));
+    const todosCat = livres.length > 0 && livres.every(p => E.marcados.has(p.id));
+    return `<div class="cat-linha"><h3 class="cat-titulo">${esc(cat)}</h3>${livres.length > 1 ? `<button type="button" class="btn-texto" data-acao="marcar-cat" data-cat="${esc(cat)}">${todosCat ? 'Desmarcar' : 'Marcar'} ${esc(cat.toLowerCase())}</button>` : ''}</div>
+      <div class="escolher-grupo">${ps.map(p => {
+        const marcado = E.marcados.has(p.id);
+        return `<button type="button" class="escolher-linha" data-id="${esc(p.id)}" ${ja.has(p.id) ? 'disabled' : `aria-pressed="${marcado}"`}>
+        ${ja.has(p.id) ? '' : `<span class="caixa">${ICONE_CHECK}</span>`}
         ${mini(p.fotoUrl, p.nome)}
         <span class="linha-nome">${esc(p.nome)}<small>${ja.has(p.id) ? 'já está na lista' : p.preco ? dinheiro(p.preco) : 'sem preço avulso'}</small></span>
-      </button>`).join('')}</div>`;
+      </button>`;
+      }).join('')}</div>`;
   }).join('');
   $('#escolherLista').innerHTML = grupos || `<div class="vazio"><b>${busca ? 'Nada encontrado' : 'Nenhum produto cadastrado'}</b>Toque em + Novo para cadastrar um produto.</div>`;
+  renderRodapeEscolher();
+}
+function renderRodapeEscolher() {
+  const n = E.marcados.size, livres = livresVisiveis();
+  const botao = $('#escolherAdicionar');
+  botao.disabled = n === 0;
+  botao.textContent = n === 0 ? 'Marque os produtos' : `Adicionar ${n} ${n === 1 ? 'produto' : 'produtos'}`;
+  const todos = livres.length > 0 && livres.every(p => E.marcados.has(p.id));
+  dlgEscolher.querySelector('[data-acao="marcar-todos"]').hidden = !livres.length || todos;
+  dlgEscolher.querySelector('[data-acao="desmarcar-todos"]').hidden = n === 0;
+}
+function marcarVarios(ps) {
+  const todos = ps.every(p => E.marcados.has(p.id));
+  ps.forEach(p => todos ? E.marcados.delete(p.id) : E.marcados.add(p.id));
+  renderEscolher();
 }
 $('#escolherBusca').addEventListener('input', renderEscolher);
 dlgEscolher.addEventListener('click', e => {
   if (e.target.closest('[data-acao="novo-produto-kit"]')) { abrirProduto(null, { paraOKit: true }); return; }
+  const acao = e.target.closest('[data-acao]')?.dataset.acao;
+  if (acao === 'marcar-todos') { livresVisiveis().forEach(p => E.marcados.add(p.id)); renderEscolher(); return; }
+  if (acao === 'desmarcar-todos') { E.marcados.clear(); renderEscolher(); return; }
+  if (acao === 'marcar-cat') { marcarVarios(livresVisiveis(e.target.closest('[data-cat]').dataset.cat)); return; }
+  if (e.target.closest('#escolherAdicionar')) {
+    // Na ordem em que aparecem na lista (por categoria e nome).
+    const ordem = E.dados.categorias.flatMap(cat => E.dados.produtos.filter(p => p.categoria === cat).sort(porNome));
+    const n = E.marcados.size;
+    ordem.filter(p => E.marcados.has(p.id)).forEach(p => adicionarAoKit(p.id));
+    E.marcados.clear();
+    dlgEscolher.close();
+    aviso(`${n} ${n === 1 ? 'produto adicionado' : 'produtos adicionados'} ao kit.`);
+    return;
+  }
   const b = e.target.closest('.escolher-linha');
-  if (!b) return;
-  adicionarAoKit(b.dataset.id);
-  dlgEscolher.close();
+  if (!b || b.disabled) return;
+  if (E.marcados.has(b.dataset.id)) E.marcados.delete(b.dataset.id); else E.marcados.add(b.dataset.id);
+  renderEscolher();
 });
 function adicionarAoKit(id) {
   if (E.escolher === 'itens') E.kit.itens.push({ produto: id, qtd: 1, retiravel: false });
@@ -470,7 +513,7 @@ formProduto.addEventListener('submit', async e => {
     E.produto.mudou = false;
     dlgProduto.close();
     await carregar();
-    if (paraOKit && dlgEscolher.open) { adicionarAoKit(id); dlgEscolher.close(); }
+    if (paraOKit && dlgEscolher.open) { E.marcados.add(id); renderEscolher(); }
     else if (dlgKit.open) renderLinhasKit();
     aviso(`${nome} salvo.`);
   } catch (err) {
