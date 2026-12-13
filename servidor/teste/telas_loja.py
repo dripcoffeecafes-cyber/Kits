@@ -174,6 +174,8 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{TELAS}/c03-kit.png')
     pg.click('#kitPagina [data-avancar]')
     expect(pg.locator('#t2')).to_be_visible(); expect(pg.locator('#painel')).to_be_visible()
+    # outra visita: como receber começa com as opções fechadas
+    expect(pg.locator('input[name=entrega]:checked')).to_have_count(0); expect(pg.locator('#agenda')).to_be_hidden()
     pg.fill('#cartaoMsg', 'Parabéns!'); pg.check('input[name=entrega][value=envio]')
     pg.wait_for_timeout(300)
     pg.screenshot(path=f'{TELAS}/c04-presente.png')

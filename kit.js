@@ -46,8 +46,10 @@ function totais() {
 // ---------------- Rascunho (no aparelho) ----------------
 function guardarRascunho() {
   try {
-    localStorage.setItem(LS_RASCUNHO, JSON.stringify({ kitId: s.kitId, escolha: s.escolha, moagens: s.moagens, cartao: s.cartao, entrega: s.entrega, qtdKits: s.qtdKits }));
+    localStorage.setItem(LS_RASCUNHO, JSON.stringify({ kitId: s.kitId, escolha: s.escolha, moagens: s.moagens, cartao: s.cartao, qtdKits: s.qtdKits }));
   } catch { /* sem armazenamento */ }
+  // Como receber fica só nesta visita (recarregar mantém; outra visita começa com as opções fechadas)
+  try { sessionStorage.setItem('kits_entrega', JSON.stringify(s.entrega)); } catch { /* sem armazenamento */ }
   marcarSacola();
 }
 function lerRascunho() {
@@ -55,7 +57,9 @@ function lerRascunho() {
     const r = JSON.parse(localStorage.getItem(LS_RASCUNHO) || 'null');
     if (!r) return;
     if (r.cartao) s.cartao = { ...s.cartao, ...r.cartao };
-    if (r.entrega) s.entrega = { ...s.entrega, ...r.entrega };
+    // Como receber não volta do rascunho: a cada visita as opções começam todas fechadas (Adriano, 13/12)
+    const e = JSON.parse(sessionStorage.getItem('kits_entrega') || 'null');
+    if (e) s.entrega = { ...s.entrega, ...e };
     if (s.entrega.dia && !diasEntrega().includes(s.entrega.dia)) s.entrega.dia = '';
     if (r.kitId && acharKit(r.kitId)) {
       s.kitId = r.kitId;
@@ -475,8 +479,9 @@ function abrirKit(id, passo, { forcar = false } = {}) {
     aviso('Este kit não está mais na loja. Veja os kits de agora.');
     return;
   }
-  if (s.kitId !== id) {   // outro kit: começa a escolha do zero (cartão e entrega já escritos ficam)
+  if (s.kitId !== id) {   // outro kit: começa a escolha do zero (o cartão já escrito fica; como receber começa fechado)
     s.kitId = id; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
+    s.entrega = { tipo: '', dia: '', janela: '', chegarAte: '' };
     guardarRascunho();
   }
   let alvo = passo;
