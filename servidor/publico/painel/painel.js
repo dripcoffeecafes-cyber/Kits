@@ -144,7 +144,6 @@ async function carregar() {
   E.dados = await api('GET', 'dados');
   $('#verLoja').href = E.dados.loja;
   renderTudo();
-  atualizarFotoDoLink();
 }
 function renderTudo() {
   renderKits(); renderProdutos(); renderPedidos(); renderSite(); renderAjustes();
@@ -637,7 +636,7 @@ function renderSite() {
   const { lugares, site } = E.dados;
   $('#abaSite').innerHTML = `
     <p class="muted">As fotos da página da loja, fora as dos kits. Toque em <b>Trocar foto</b>, escolha a foto e ajuste no quadro: arraste para posicionar e use o zoom. O que fica dentro do quadro é o que vai para o site.</p>
-    <ul class="site-lista">${lugares.filter(l => !l.auto).map(l => {
+    <ul class="site-lista">${lugares.map(l => {
       const troca = site[l.id], url = troca?.url || l.padrao;
       return `
       <li class="site-item" data-lugar="${esc(l.id)}">
@@ -781,34 +780,6 @@ function recortar() {
   if (sobra.baixo) faixa(0, foto.height, 0, foto.height - fy);
   g.drawImage(foto, x, y, dw, dh);
   return canvas;
-}
-// Foto do link compartilhado (WhatsApp e redes): JPG 1200x630 feito da capa do celular, refeito sempre que a capa muda.
-let gerandoLink = false;
-async function atualizarFotoDoLink() {
-  const { site } = E.dados, capa = site.capa, link = site.compartilhar;
-  if (gerandoLink || !capa || (link && link.em >= capa.em)) return;
-  gerandoLink = true;
-  try {
-    const img = await createImageBitmap(await (await fetch(capa.url)).blob());
-    const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    const ah = Math.round(img.height * 0.6);                         // o produto fica nos 60% de cima da capa
-    const fundo = W / img.width;                                     // fundo: a mesma foto, larga, desfocada e escura
-    g.filter = 'blur(28px) brightness(0.72)';
-    g.drawImage(img, 0, 0, img.width, ah, -40, -40, W + 80, ah * fundo + 80);
-    g.filter = 'none';
-    const fw = Math.round(img.width * H / ah), fx = Math.round((W - fw) / 2);
-    g.drawImage(img, 0, 0, img.width, ah, fx, 0, fw, H);
-    for (const [x0, x1] of [[fx, fx + 40], [fx + fw, fx + fw - 40]]) {   // emenda suave nas laterais
-      const gr = g.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(Math.min(x0, x1), 0, 40, H);
-    }
-    const blob = await paraBlob(c, 'image/jpeg', 0.84);
-    const f = await api('POST', 'fotos', blob, { 'Content-Type': 'image/jpeg', 'X-Largura': String(W), 'X-Altura': String(H) });
-    await api('PUT', 'site/compartilhar', { foto: f.id });
-    E.dados.site.compartilhar = { em: new Date().toISOString() };
-  } catch (err) { console.warn('foto do link não foi gerada', err); }
-  finally { gerandoLink = false; }
 }
 $('#outraFotoSite').addEventListener('click', () => { if (AJ.quadro) pedirFoto(AJ.quadro); });
 $('#enviarFotoSite').addEventListener('click', async e => {
