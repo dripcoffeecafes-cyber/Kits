@@ -294,3 +294,40 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .rapido small { font-size: 10.500px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .rapido .preco-rapido { width: 104px; }
 @media (max-width: 480px) { .rapido .preco-rapido { width: 92px; padding: 0 8px; } .rapido .preco-rapido input { font-size: 15.500px; } }
+
+/* ---------------- Catálogo em PDF ---------------- */
+.catalogo-ops { display: grid; gap: 10px; margin-top: 14px; }
+#catalogo { display: none; }
+@media print {
+  @page { size: A4; margin: 0; }
+  body.imprimindo > *:not(#catalogo) { display: none !important; }
+  body.imprimindo { background: #fff; }
+  body.imprimindo #catalogo { display: block; }
+}
+.cat-pag { position: relative; width: 210mm; height: 297mm; padding: 16mm 16mm 22mm; box-sizing: border-box; overflow: hidden; break-after: page; background: #fff; color: #1f1c1d; font-family: var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cat-pag:last-child { break-after: auto; }
+.cat-capa { display: flex; flex-direction: column; justify-content: space-between; padding: 22mm 20mm; background: #1f1c1d; color: #fff; }
+.cat-logo { width: 46mm; filter: invert(1); }
+.cat-sobre { font-size: 11pt; letter-spacing: .2em; text-transform: uppercase; opacity: .7; }
+.cat-capa h1 { font: 600 48pt/1.02 var(--serif); margin: 4mm 0 8mm; }
+.cat-capa-texto p { font-size: 13pt; line-height: 1.5; max-width: 140mm; opacity: .9; }
+.cat-mes { margin-top: 8mm; opacity: .7 !important; }
+.cat-contato { display: flex; flex-direction: column; gap: 2mm; font-size: 12pt; border-top: 1px solid rgba(255,255,255,.3); padding-top: 6mm; }
+.cat-contato span { opacity: .75; }
+.cat-kits { display: grid; grid-template-rows: 1fr 1fr; gap: 10mm; }
+.cat-kit { display: grid; grid-template-columns: 82mm 1fr; gap: 9mm; align-items: start; min-height: 0; }
+.cat-kit-foto { width: 82mm; height: 109mm; object-fit: cover; border-radius: 2mm; background: #f2f0ee; }
+.cat-kit-info h2 { font: 600 22pt/1.1 var(--serif); margin: 2mm 0 3mm; }
+.cat-preco { font: 500 18pt var(--serif); margin: 0 0 4mm; }
+.cat-texto { font-size: 10.5pt; line-height: 1.5; color: #555; margin: 0 0 4mm; }
+.cat-kit-info ul { list-style: none; padding: 0; margin: 0; font-size: 11pt; line-height: 1.7; border-top: 1px solid #ddd; padding-top: 3mm; }
+.cat-selo { display: inline-block; margin-top: 5mm; font-size: 9pt; letter-spacing: .04em; border: 1px solid #1f1c1d; border-radius: 99px; padding: 1.5mm 4mm; }
+.cat-titulo { font: 600 26pt var(--serif); margin: 0 0 2mm; }
+.cat-intro { font-size: 11pt; color: #555; margin: 0 0 8mm; }
+.cat-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8mm 6mm; }
+.cat-item { display: flex; flex-direction: column; gap: 1.5mm; font-size: 10pt; line-height: 1.35; }
+.cat-item img, .cat-sem-foto { width: 100%; aspect-ratio: 1; object-fit: contain; background: #f2f0ee; border-radius: 2mm; }
+.cat-sem-foto { display: grid; place-items: center; font: 500 24pt var(--serif); color: #999; }
+.cat-item b { font-weight: 500; }
+.cat-item small { font-size: 10pt; color: #555; }
+.cat-rodape { position: absolute; left: 16mm; right: 16mm; bottom: 10mm; display: flex; justify-content: space-between; font-size: 8.5pt; color: #777; border-top: 1px solid #ddd; padding-top: 3mm; }
