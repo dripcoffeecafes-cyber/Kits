@@ -25,7 +25,7 @@ const s = {
   kits: [], site: {}, carregado: false, falhou: false,
   modo: 'vitrine', passo: 1,
   kitId: null, escolha: { itens: {}, extras: {} }, moagens: {},
-  cartao: { ligado: true, para: '', de: '', msg: '' },
+  cartao: { ligado: false, para: '', de: '', msg: '' },
   entrega: { tipo: '', dia: '', janela: '', chegarAte: '' },
   qtdKits: 1, enviando: false,
 };
@@ -56,7 +56,7 @@ function lerRascunho() {
   try {
     const r = JSON.parse(localStorage.getItem(LS_RASCUNHO) || 'null');
     if (!r) return;
-    if (r.cartao) s.cartao = { ...s.cartao, ...r.cartao };
+    if (r.cartao) s.cartao = { ...s.cartao, ...r.cartao, ligado: !!(r.cartao.ligado && r.cartao.msg?.trim()) };   // cartão começa desligado (Adriano, 13/12); volta ligado só se já tinha mensagem
     // Como receber não volta do rascunho: a cada visita as opções começam todas fechadas (Adriano, 13/12)
     const e = JSON.parse(sessionStorage.getItem('kits_entrega') || 'null');
     if (e) s.entrega = { ...s.entrega, ...e };
@@ -682,12 +682,24 @@ $('#cartaoLigado').addEventListener('change', e => { s.cartao.ligado = e.target.
 for (const [sel, campo] of [['#cartaoPara', 'para'], ['#cartaoDe', 'de'], ['#cartaoMsg', 'msg']]) {
   $(sel).addEventListener('input', e => { s.cartao[campo] = e.target.value.slice(0, campo === 'msg' ? LOJA.cartaoMax : 60); previaCartao(); guardarRascunho(); renderResumo(); });
 }
-$$('input[name="entrega"]').forEach(r => r.addEventListener('change', () => {
-  s.entrega.tipo = r.value;
+// Como receber: tocar na opção abre os detalhes; tocar de novo na mesma opção desmarca e fecha (Adriano, 13/12)
+function escolherEntrega(tipo) {
+  s.entrega.tipo = tipo;
+  $$('input[name="entrega"]').forEach(r => { r.checked = r.value === tipo; });
   $('#agenda').hidden = s.entrega.tipo !== 'local';
   $('#prazoEnvio').hidden = s.entrega.tipo !== 'envio';
   guardarRascunho(); renderResumo(); renderTotais();
-}));
+}
+$$('input[name="entrega"]').forEach(r => {
+  const opcao = r.closest('.opcao');
+  let estava = false;
+  opcao.addEventListener('pointerdown', () => { estava = r.checked; });
+  r.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && r.checked) { e.preventDefault(); escolherEntrega(''); } });
+  r.addEventListener('click', () => {
+    if (estava) { estava = false; escolherEntrega(''); return; }
+    escolherEntrega(r.value);
+  });
+});
 $('#dias').addEventListener('click', e => {
   const b = e.target.closest('[data-dia]'); if (!b) return;
   s.entrega.dia = b.dataset.dia;
@@ -829,7 +841,7 @@ form.addEventListener('submit', async e => {
 function recomecar() {
   try { localStorage.removeItem(LS_RASCUNHO); } catch { /* sem armazenamento */ }
   s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
-  s.cartao = { ligado: true, para: '', de: '', msg: '' };
+  s.cartao = { ligado: false, para: '', de: '', msg: '' };
   s.entrega = { tipo: '', dia: '', janela: '', chegarAte: '' };
   form.reset();
   marcarSacola();

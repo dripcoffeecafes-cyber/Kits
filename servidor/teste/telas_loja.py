@@ -82,7 +82,9 @@ with sync_playwright() as p:
     pg.click('#barraAvancar')
     expect(pg.locator('#t2')).to_be_visible()
     assert pg.url.endswith('#kit/kit-pausa/2'), pg.url
-    # tenta seguir sem cartão e entrega
+    # cartão começa desligado; ligado sem mensagem não deixa seguir
+    expect(pg.locator('#cartaoLigado')).not_to_be_checked(); expect(pg.locator('#cartaoCampos')).to_be_hidden()
+    pg.locator('label:has(#cartaoLigado)').click()
     pg.click('#barraAvancar')
     expect(pg.locator('#aviso')).to_contain_text('mensagem do cartão')
     pg.fill('#cartaoPara', 'Ana'); pg.fill('#cartaoDe', 'Maria'); pg.fill('#cartaoMsg', 'Feliz Natal! Com carinho.')
@@ -95,6 +97,10 @@ with sync_playwright() as p:
     pg.check('input[name=entrega][value=combinar]')
     expect(pg.locator('#painelConteudo')).to_contain_text('Combinar pelo WhatsApp')
     pg.wait_for_timeout(300); pg.screenshot(path=f'{TELAS}/l05b-como-receber.png')
+    # tocar de novo na opção escolhida desmarca e fecha
+    pg.locator('.opcao:has(input[value=local])').click(); expect(pg.locator('#agenda')).to_be_visible()
+    pg.locator('.opcao:has(input[value=local])').click(); expect(pg.locator('#agenda')).to_be_hidden()
+    expect(pg.locator('input[name=entrega]:checked')).to_have_count(0)
     pg.check('input[name=entrega][value=local]')
     pg.locator('#dias .dia').first.click()
     pg.click('#janelas .janela:has-text("Tarde")')
@@ -176,7 +182,7 @@ with sync_playwright() as p:
     expect(pg.locator('#t2')).to_be_visible(); expect(pg.locator('#painel')).to_be_visible()
     # outra visita: como receber começa com as opções fechadas
     expect(pg.locator('input[name=entrega]:checked')).to_have_count(0); expect(pg.locator('#agenda')).to_be_hidden()
-    pg.fill('#cartaoMsg', 'Parabéns!'); pg.check('input[name=entrega][value=envio]')
+    pg.locator('label:has(#cartaoLigado)').click(); pg.fill('#cartaoMsg', 'Parabéns!'); pg.check('input[name=entrega][value=envio]')
     pg.wait_for_timeout(300)
     pg.screenshot(path=f'{TELAS}/c04-presente.png')
     pg.click('#painelAvancar'); expect(pg.locator('#t3')).to_be_visible()
