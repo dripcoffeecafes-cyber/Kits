@@ -2,7 +2,7 @@
 // Rodar: npm run teste (dentro de servidor/).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { valorDoKit, normalizarEscolha, itensFinais, itensRetirados, linhaDoPedido, moagemValida } from '../../regras.js';
+import { precoDoKit, valorDoKit, normalizarEscolha, itensFinais, itensRetirados, linhaDoPedido, moagemValida } from '../../regras.js';
 
 const kit = {
   preco: 18990,
@@ -39,9 +39,22 @@ test('só vale o que o cadastro permite', () => {
   assert.equal(valorDoKit(kit, { itens: { cafe: 0 } }).valor, 18990);   // item fixo não sai
 });
 
-test('o valor nunca fica negativo', () => {
-  const barato = { preco: 1000, itens: [{ id: 'a', nome: 'A', qtd: 3, retiravel: true, preco: 900 }], opcionais: [] };
-  assert.equal(valorDoKit(barato, { itens: { a: 0 } }).valor, 0);
+test('preço do kit é a soma dos itens mais o adicional', () => {
+  assert.equal(precoDoKit(1500, [{ qtd: 1, preco: 7200 }, { qtd: 5, preco: 6900 }, { qtd: 1, preco: 1000 }]), 1500 + 7200 + 34500 + 1000);
+  assert.equal(precoDoKit(0, [{ qtd: 2, preco: 500 }]), 1000);
+  assert.equal(precoDoKit(1500, [{ qtd: 1, preco: 7200 }, { qtd: 1, preco: 0 }]), null);   // item sem preço avulso
+  assert.equal(precoDoKit(1500, []), null);
+});
+
+test('retirar tudo o que pode sair nunca zera o kit (caso do Kit Natal Prático, 13/12)', () => {
+  const itens = [
+    { id: 'cafe', nome: 'Café', qtd: 1, retiravel: false, preco: 7200 },
+    { id: 'drip', nome: 'Drip 10 un', qtd: 5, retiravel: true, preco: 6900 },
+    { id: 'sacola', nome: 'Sacola', qtd: 1, retiravel: false, preco: 1000 },
+  ];
+  const natal = { preco: precoDoKit(1500, itens), itens, opcionais: [] };
+  assert.equal(valorDoKit(natal, { itens: { drip: 4 } }).valor, 1500 + 7200 + 4 * 6900 + 1000);
+  assert.equal(valorDoKit(natal, { itens: { drip: 0 } }).valor, 1500 + 7200 + 1000);
 });
 
 test('lista final junta o que veio no kit com o que o cliente acrescentou', () => {

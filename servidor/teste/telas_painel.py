@@ -68,7 +68,7 @@ with sync_playwright() as p:
     novo_produto('Drip Coffee (caixa com 10)', 'Cafés', '45')
     novo_produto('Xícara de cerâmica grande', 'Xícaras', '39,9', f'{rec}/6f65a543-6ff1-4433-a1d2-01bc7a55a921.webp')
     novo_produto('Prensa Francesa', 'Acessórios', '', f'{rec}/740272cf-ae5a-4d4f-af69-b5547b984675.webp')
-    novo_produto('Caixa Kraft Quadrada', 'Caixas', '', f'{rec}/ad726fe6-875b-4478-9bf5-03ef8333cef9.webp')
+    novo_produto('Caixa Kraft Quadrada', 'Caixas', '9', f'{rec}/ad726fe6-875b-4478-9bf5-03ef8333cef9.webp')
     expect(pg.locator('#abaProdutos .linhas li')).to_have_count(5)
     d = requests.get(f'{BASE}/api/catalogo').json()
     linhas = sql('SELECT nome, categoria, preco, moagem, foto IS NOT NULL AS tem FROM produtos ORDER BY nome')['result'][0]['results']
@@ -107,10 +107,11 @@ with sync_playwright() as p:
     assert tuple(ultima) == (1200, 1600), f'recorte do kit fora da medida: {ultima}'
     pg.fill('#formKit input[name=nome]', 'Kit Pausa')
     pg.fill('#formKit textarea[name=texto]', 'Um café de microlote em pacote, Drip Coffees para o dia a dia e a xícara grande.')
-    pg.fill('#formKit input[name=preco]', '189,90')
+    pg.fill('#formKit input[name=adicional]', '10')
     def add(lista, nome):
         pg.click(f'#formKit [data-acao=escolher-{lista}]')
         pg.click(f'#dlgEscolher .escolher-linha:has-text("{nome}")')
+        pg.click('#escolherAdicionar')
         expect(pg.locator('#dlgEscolher')).to_be_hidden()
     add('item', 'Caixa Kraft'); add('item', 'Café Especial'); add('item', 'Xícara de cerâmica'); add('item', 'Drip Coffee')
     # 2 cafés; xícara pode sair
@@ -119,6 +120,7 @@ with sync_playwright() as p:
     expect(pg.locator('#kitItens li', has_text='Xícara')).to_contain_text('desconta R$')
     add('opcional', 'Prensa Francesa'); add('opcional', 'Xícara de cerâmica')
     pg.locator('#kitOpcionais li', has_text='Xícara').locator('[data-passo="1"]').click()
+    expect(pg.locator('#kitPrecoLoja')).to_contain_text('R$ 223,70 (produtos R$ 213,70 + adicional R$ 10,00)')
     pg.screenshot(path=f'{TELAS}/p06-kit-form.png', full_page=False)
     pg.evaluate("document.querySelector('#dlgKit').scrollTo(0, 99999)")
     pg.screenshot(path=f'{TELAS}/p07-kit-form-baixo.png')
@@ -134,10 +136,10 @@ with sync_playwright() as p:
     # segundo kit, sem foto: fica como falta
     pg.click('#abaKits [data-acao=novo-kit]')
     pg.fill('#formKit input[name=nome]', 'Kit Prensa Francesa')
-    pg.fill('#formKit input[name=preco]', '259')
+    pg.fill('#formKit input[name=adicional]', '20')
     pg.click('#salvarKit')
     expect(pg.locator('#abaKits .kit-linha')).to_have_count(2)
-    expect(pg.locator('#abaKits .selo-falta')).to_have_text('Falta a foto')
+    expect(pg.locator('#abaKits .selo-falta')).to_have_text('Falta a foto e os produtos')
     pg.wait_for_timeout(2800)
     pg.screenshot(path=f'{TELAS}/p08-kits.png')
     # ordem: sobe o segundo
@@ -152,7 +154,7 @@ with sync_playwright() as p:
     print('kit no catálogo:', {a: k[a] for a in ('id', 'nome', 'preco', 'moagem')}, 'foto', k['foto']['largura'], 'x', k['foto']['altura'])
     print('itens:', [(i['nome'], i['qtd'], i['retiravel'], i.get('preco')) for i in k['itens']])
     print('opcionais:', [(o['nome'], o['max'], o['preco']) for o in k['opcionais']])
-    assert k['preco'] == 18990 and max(k['foto']['largura'], k['foto']['altura']) == 1600
+    assert k['preco'] == 1000 + 900 + 2 * 5990 + 3990 + 4500 and max(k['foto']['largura'], k['foto']['altura']) == 1600
     f = requests.get(k['foto']['url']); print('foto do kit:', f.headers['Content-Type'], len(f.content), 'bytes')
 
     # --- pedido de teste e tela de pedidos

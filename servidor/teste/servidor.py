@@ -69,24 +69,28 @@ x = next(p for p in d['produtos'] if p['id'] == P['xic'])
 confere(x['preco'] == 4290 and x['nome'] == 'Xícara de cerâmica' and x['foto'] == foto_prod and x['fotoUrl'].endswith(foto_prod), 'preço muda e o resto fica')
 
 # --- kits
-kit = {'nome': 'Kit Pausa Às 3', 'texto': 'Café, drip e xícara.', 'preco': 18990, 'foto': foto_kit, 'moagem': '', 'naLoja': True,
+kit = {'nome': 'Kit Pausa Às 3', 'texto': 'Café, drip e xícara.', 'adicional': 2000, 'foto': foto_kit, 'moagem': '', 'naLoja': True,
        'itens': [{'produto': P['caixa'], 'qtd': 1, 'retiravel': False}, {'produto': P['cafe'], 'qtd': 2, 'retiravel': False},
                  {'produto': P['xic'], 'qtd': 2, 'retiravel': True}, {'produto': P['prensa'], 'qtd': 1, 'retiravel': True}, {'produto': 'nao-existe-0', 'qtd': 1}],
        'opcionais': [{'produto': P['drip'], 'max': 3}, {'produto': P['caixa'], 'max': 1}]}
 r = s.post(f'{BASE}/painel/api/kits', json=kit, headers=H); confere(r.status_code == 201 and r.json()['id'] == 'kit-pausa-as-3', f'cria kit com endereço do nome ({r.text})'); kid = r.json()['id']
-r = s.post(f'{BASE}/painel/api/kits', json={**kit, 'naLoja': False, 'foto': None, 'preco': 0}, headers=H); confere(r.json()['id'] == 'kit-pausa-as-3-2', 'segundo kit de mesmo nome ganha -2'); kid2 = r.json()['id']
+r = s.post(f'{BASE}/painel/api/kits', json={**kit, 'naLoja': False, 'foto': None, 'adicional': 0}, headers=H); confere(r.json()['id'] == 'kit-pausa-as-3-2', 'segundo kit de mesmo nome ganha -2'); kid2 = r.json()['id']
 c = requests.get(f'{BASE}/api/catalogo', headers={'Origin': 'https://kits.bloomingclub.com.br'})
 confere(c.headers.get('Access-Control-Allow-Origin') == 'https://kits.bloomingclub.com.br', 'catálogo liberado para a loja')
 confere('Access-Control-Allow-Origin' not in requests.get(f'{BASE}/api/catalogo', headers={'Origin': 'https://outro.site'}).headers, 'outro site não lê pelo navegador')
-ks = c.json()['kits']; confere(len(ks) == 1 and ks[0]['id'] == kid, 'só o kit ligado, com foto e preço, aparece')
+confere(c.json()['kits'] == [], 'kit com produto sem preço avulso não aparece')
+confere(produto('caixa', preco=1000).ok and produto('prensa', preco=8990).ok, 'preço avulso da caixa e da prensa')
+ks = requests.get(f'{BASE}/api/catalogo').json()['kits']; confere(len(ks) == 1 and ks[0]['id'] == kid, 'só o kit ligado, com foto e preço, aparece')
 k = ks[0]
-confere(k['preco'] == 18990 and k['foto']['largura'] == 900 and k['foto']['altura'] == 1200, 'preço e foto do kit')
+PRECO = 2000 + 1000 + 2 * 5990 + 2 * 4290 + 8990   # adicional + soma dos itens (qtd × avulso)
+confere(k['preco'] == PRECO and k['foto']['largura'] == 900 and k['foto']['altura'] == 1200, 'preço e foto do kit')
 confere([i['id'] for i in k['itens']] == [P['caixa'], P['cafe'], P['xic'], P['prensa']], 'itens na ordem, sem o produto que não existe')
 it = {i['id']: i for i in k['itens']}
 confere(it[P['xic']]['retiravel'] and it[P['xic']]['preco'] == 4290, 'xícara pode sair e mostra o preço')
-confere(not it[P['prensa']]['retiravel'] and 'preco' not in it[P['prensa']], 'prensa sem preço não pode sair')
+confere(it[P['prensa']]['retiravel'] and it[P['prensa']]['preco'] == 8990, 'prensa pode sair e mostra o preço')
 confere('preco' not in it[P['cafe']] and it[P['cafe']]['moagem'] is True, 'item fixo não mostra preço; café pede moagem')
-confere([o['id'] for o in k['opcionais']] == [P['drip']] and k['opcionais'][0]['max'] == 3, 'opcional sem preço não aparece')
+confere([o['id'] for o in k['opcionais']] == [P['drip'], P['caixa']] and k['opcionais'][0]['max'] == 3, 'opcionais com preço')
+confere('2000' not in json.dumps(k), 'adicional não vaza no catálogo')
 confere(k['moagem'] == 'Moagem Média (Coado, Filtro)', 'moagem padrão')
 texto = json.dumps(c.json())
 confere('5990' not in texto, 'preço de item fixo não vaza no catálogo')
@@ -97,7 +101,8 @@ pedido = {'kit': kid, 'escolha': {'itens': {P['xic']: 1, P['prensa']: 0, P['cafe
           'cartao': {'ligado': True, 'para': 'Ana', 'de': 'Maria', 'msg': 'Feliz Natal!\nCom carinho.'}, 'entrega': {'tipo': 'local', 'dia': '2026-12-16', 'janela': 'manha'}, 'obs': 'Portão azul', 'teste': True}
 r = requests.post(f'{BASE}/api/pedidos', json=pedido, headers={'Origin': 'https://kits.bloomingclub.com.br'})
 confere(r.status_code == 201, f'pedido aceito ({r.text})')
-confere(r.json()['valorKit'] == 18990 - 4290 + 2 * 4500 and r.json()['total'] == 3 * (18990 - 4290 + 9000), f"valor recalculado no servidor: {r.json()}")
+VALOR = PRECO - 4290 - 8990 + 2 * 4500 + 1000
+confere(r.json()['valorKit'] == VALOR and r.json()['total'] == 3 * VALOR, f"valor recalculado no servidor: {r.json()}")
 confere(requests.post(f'{BASE}/api/pedidos', json={**pedido, 'kit': kid2}).status_code == 409, 'kit fora da loja não aceita pedido')
 confere(requests.post(f'{BASE}/api/pedidos', json={**pedido, 'kit': ''}).status_code == 400, 'pedido sem kit')
 confere(requests.post(f'{BASE}/api/pedidos', json={**pedido, 'contato': '123'}).status_code == 400, 'pedido sem WhatsApp')
@@ -105,14 +110,15 @@ confere(requests.post(f'{BASE}/api/pedidos', data='x' * 20000, headers={'Content
 d = s.get(f'{BASE}/painel/api/dados').json(); p = d['pedidos'][0]
 confere(p['nome'] == 'Maria Teste' and p['qtd_kits'] == 3 and p['mudou'] and p['teste'], 'pedido aparece no painel')
 nomes = [(i['nome'], i['qtd'], i['moagem'], i['extra']) for i in p['detalhe']['itens']]
-confere(nomes == [('Caixa Kraft', 1, '', False), ('Café Especial 250g', 2, 'Moagem Grossa (Prensa Francesa)', False), ('Xícara de cerâmica', 1, '', False), ('Prensa Francesa', 1, '', False), ('Drip Coffee (caixa)', 2, '', True)], f'itens finais: {nomes}')
-confere(p['detalhe']['retirados'] == [{'id': P['xic'], 'nome': 'Xícara de cerâmica', 'qtd': 1}], 'retirados')
+confere(nomes == [('Caixa Kraft', 2, '', False), ('Café Especial 250g', 2, 'Moagem Grossa (Prensa Francesa)', False), ('Xícara de cerâmica', 1, '', False), ('Drip Coffee (caixa)', 2, '', True)], f'itens finais: {nomes}')
+confere(p['detalhe']['retirados'] == [{'id': P['xic'], 'nome': 'Xícara de cerâmica', 'qtd': 1}, {'id': P['prensa'], 'nome': 'Prensa Francesa', 'qtd': 1}], 'retirados')
 confere(p['detalhe']['cartao']['msg'] == 'Feliz Natal!\nCom carinho.' and p['detalhe']['entrega'] == {'tipo': 'local', 'dia': '2026-12-16', 'janela': 'manha'}, 'cartão e entrega')
 r = s.patch(f"{BASE}/painel/api/pedidos/{p['id']}", json={'situacao': 'atendido'}, headers=H); confere(r.ok, 'marca atendido')
 confere(s.get(f'{BASE}/painel/api/dados').json()['pedidos'][0]['situacao'] == 'atendido', 'atendido gravado')
 
 # --- mudar kit, ordem, excluir
-r = s.put(f'{BASE}/painel/api/kits/{kid}', json={**kit, 'nome': 'Kit Pausa', 'preco': 19990}, headers=H); confere(r.status_code == 200 and r.json()['id'] == kid, 'muda nome e preço sem mudar o endereço')
+r = s.put(f'{BASE}/painel/api/kits/{kid}', json={**kit, 'nome': 'Kit Pausa', 'adicional': 3000}, headers=H); confere(r.status_code == 200 and r.json()['id'] == kid, 'muda nome e adicional sem mudar o endereço')
+confere(requests.get(f'{BASE}/api/catalogo').json()['kits'][0]['preco'] == PRECO + 1000, 'adicional novo entra no preço')
 confere(requests.get(f'{BASE}/api/catalogo').json()['kits'][0]['nome'] == 'Kit Pausa', 'nome novo no catálogo')
 confere(s.delete(f"{BASE}/painel/api/produtos/{P['xic']}", headers=H).status_code == 409, 'produto em uso não exclui')
 confere(s.post(f'{BASE}/painel/api/kits/ordem', json={'ids': [kid2, kid]}, headers=H).ok, 'ordem')
@@ -121,7 +127,7 @@ confere(s.delete(f'{BASE}/painel/api/kits/{kid2}', headers=H).ok, 'exclui kit 2'
 confere(s.delete(f'{BASE}/painel/api/kits/{kid2}', headers=H).status_code == 404, 'kit já excluído')
 h = sql('SELECT acao, alvo, detalhe FROM historico ORDER BY id')
 acoes = [l[0] for l in h['result'][0]['results']['rows']] if 'rows' in h['result'][0]['results'] else [l['acao'] for l in h['result'][0]['results']]
-confere('preço do kit' in acoes and 'preço do produto' in acoes and 'kit excluído' in acoes, f'histórico: {acoes}')
+confere('adicional do kit' in acoes and 'preço do produto' in acoes and 'kit excluído' in acoes, f'histórico: {acoes}')
 
 # --- segundo aparelho, liberado pelo painel
 s2 = requests.Session()

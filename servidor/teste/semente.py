@@ -33,22 +33,22 @@ prod('drip', 'Drip Coffee (caixa com 10 sachês)', 'Cafés', 4500)
 prod('xic', 'Xícara de cerâmica grande', 'Xícaras', 3990, '6f65a543-6ff1-4433-a1d2-01bc7a55a921')
 prod('xart', 'Xícara artesanal Blooming', 'Xícaras', 4990, 'ccf753ce-7f49-45c4-900a-6e43ff607ef3')
 prod('prensa', 'Prensa Francesa', 'Acessórios', 8990, '740272cf-ae5a-4d4f-af69-b5547b984675')
-prod('v60', 'Coador V60', 'Acessórios', 0, '43b99159-8be1-4469-89d7-52c52bcdd04a')
+prod('v60', 'Coador V60', 'Acessórios', 6990, '43b99159-8be1-4469-89d7-52c52bcdd04a')
 prod('presca', 'Presca | Medida Certa', 'Acessórios', 2990, '785f766c-0886-480d-a340-18c484a6a745')
-prod('moedor', 'Moedor Manual', 'Acessórios', 0, 'e8dfc94c-0644-427f-ace0-8ffadd33c66f')
-prod('kraft', 'Caixa Kraft Quadrada', 'Caixas', 0, 'ad726fe6-875b-4478-9bf5-03ef8333cef9')
-prod('branca', 'Caixa Premium Branca', 'Caixas', 0, '737bb96f-592a-4fdd-8863-e7f096e744b5')
-def kit(nome, texto, preco, img, itens, opcionais, moagem=''):
-    c = {'nome': nome, 'texto': texto, 'preco': preco, 'foto': foto_arq(f'{R}/{img}.webp'), 'naLoja': True, 'moagem': moagem,
+prod('moedor', 'Moedor Manual', 'Acessórios', 24990, 'e8dfc94c-0644-427f-ace0-8ffadd33c66f')
+prod('kraft', 'Caixa Kraft Quadrada', 'Caixas', 900, 'ad726fe6-875b-4478-9bf5-03ef8333cef9')
+prod('branca', 'Caixa Premium Branca', 'Caixas', 1500, '737bb96f-592a-4fdd-8863-e7f096e744b5')
+def kit(nome, texto, adicional, img, itens, opcionais, moagem=''):
+    c = {'nome': nome, 'texto': texto, 'adicional': adicional, 'foto': foto_arq(f'{R}/{img}.webp'), 'naLoja': True, 'moagem': moagem,
          'itens': [{'produto': ids[p], 'qtd': q, 'retiravel': r} for p, q, r in itens], 'opcionais': [{'produto': ids[p], 'max': m} for p, m in opcionais]}
     r = s.post(f'{BASE}/painel/api/kits', json=c, headers=H); assert r.status_code == 201, r.text; return r.json()['id']
-kit('Kit Pausa', 'Um café de microlote em pacote, Drip Coffees para o dia a dia e duas xícaras.', 18990, 'F0615',
+kit('Kit Pausa', 'Um café de microlote em pacote, Drip Coffees para o dia a dia e duas xícaras.', 2000, 'F0615',
     [('kraft', 1, False), ('cafe', 1, False), ('drip', 1, True), ('xic', 2, True)], [('cafe', 2), ('presca', 1), ('prensa', 1)])
-kit('Kit Prensa Francesa', 'Dois cafés, a prensa francesa e duas xícaras artesanais: o presente para quem prepara em casa.', 32990, 'F0613',
+kit('Kit Prensa Francesa', 'Dois cafés, a prensa francesa e duas xícaras artesanais: o presente para quem prepara em casa.', 2000, 'F0613',
     [('branca', 1, False), ('cafe', 2, False), ('prensa', 1, False), ('xart', 2, True)], [('drip', 2)], 'Moagem Grossa (Prensa Francesa)')
-kit('Kit Coado', 'Dois cafés, o coador V60 e a Presca, a colher que mede a dose certa.', 27990, 'F0619',
+kit('Kit Coado', 'Dois cafés, o coador V60 e a Presca, a colher que mede a dose certa.', 2000, 'F0619',
     [('branca', 1, False), ('cafe', 2, False), ('v60', 1, False), ('presca', 1, False)], [])
-kit('Kit Moagem na Hora', 'Dois cafés em grãos, o moedor manual e a Presca, para moer cada xícara na hora.', 45990, 'F0623',
+kit('Kit Moagem na Hora', 'Dois cafés em grãos, o moedor manual e a Presca, para moer cada xícara na hora.', 2000, 'F0623',
     [('kraft', 1, False), ('cafe', 2, False), ('moedor', 1, False), ('presca', 1, True)], [('xic', 2)], 'Torrado em Grãos')
 c = requests.get(f'{BASE}/api/catalogo').json()
 print('kits de teste:', [(k['nome'], k['preco'], len(k['itens']), len(k['opcionais'])) for k in c['kits']])

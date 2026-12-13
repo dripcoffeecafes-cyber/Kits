@@ -2,10 +2,12 @@
 // para o valor mostrado ao cliente e o valor gravado no pedido nunca saírem diferentes.
 // Todos os valores em centavos (números inteiros).
 //
-// Como funciona (Adriano, 12/12/2026): cada kit pronto tem o preço que o Adriano define no painel.
+// Como funciona (Adriano, 13/12/2026): o preço do kit é a soma do preço avulso dos itens (qtd × preço)
+// mais o adicional de serviço do kit, que o cliente não vê separado (precoDoKit).
 // O cliente pode mudar o kit só no que o cadastro permite:
 //   - retirar um item marcado como "o cliente pode retirar": desconta o preço avulso do produto;
 //   - incluir um opcional do kit: soma o preço avulso do produto.
+// Assim o valor nunca fica abaixo do adicional mais o que sobrou no kit.
 
 export const MAX_KITS = 9999;      // quantos kits iguais num pedido
 export const MAX_POR_ITEM = 99;    // teto de segurança por produto
@@ -14,6 +16,13 @@ const inteiro = (v, min, max) => {
   const n = Math.trunc(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 };
+
+// Preço do kit montado: adicional + soma de qtd × preço avulso de cada item.
+// itens: [{ qtd, preco }]; null quando algum item está sem preço avulso (o kit não pode ir para a loja).
+export function precoDoKit(adicional, itens) {
+  if (!itens.length || itens.some(i => !(i.preco > 0))) return null;
+  return (Number(adicional) || 0) + itens.reduce((t, i) => t + i.qtd * i.preco, 0);
+}
 
 // kit: { preco, itens: [{ id, qtd, retiravel, preco }], opcionais: [{ id, max, preco }] }
 // escolha: { itens: { [id]: quantas unidades ficam de um item retirável }, extras: { [id]: quantas unidades de um opcional } }

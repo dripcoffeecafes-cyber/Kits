@@ -4,7 +4,7 @@
 //   /painel/api/...   Painel dos kits: só aparelhos liberados
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
-import { valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS } from '../../regras.js';
+import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS } from '../../regras.js';
 import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
@@ -102,14 +102,14 @@ const registro = (env, quem, acao, alvo, detalhe = '') =>
   env.DB.prepare('INSERT INTO historico (quando, quem, acao, alvo, detalhe) VALUES (?, ?, ?, ?, ?)').bind(agora(), quem, acao, alvo, String(detalhe).slice(0, 500));
 
 // ---------------- Público: catálogo ----------------
-// Só sai o que o cliente pode ver: kits ligados, com foto e preço. Preço de produto só aparece
-// quando o cliente pode retirar ou incluir aquele produto (é o que muda o valor do kit).
+// Só sai o que o cliente pode ver: kits ligados, com foto e com preço avulso em todos os itens. O preço do kit
+// é o de precoDoKit (itens + adicional); o adicional e o preço dos itens fixos não saem.
 async function kitsPublicos(env, base, soId = null) {
   const filtro = soId ? ' AND k.id = ?1' : '';
   const sqlKits = env.DB.prepare(
-    `SELECT k.id, k.nome, k.texto, k.preco, k.moagem, k.foto, f.largura, f.altura
+    `SELECT k.id, k.nome, k.texto, k.adicional, k.moagem, k.foto, f.largura, f.altura
        FROM kits k JOIN fotos f ON f.id = k.foto
-      WHERE k.apagado_em IS NULL AND k.na_loja = 1 AND k.preco > 0${filtro}
+      WHERE k.apagado_em IS NULL AND k.na_loja = 1${filtro}
       ORDER BY k.ordem, k.nome`);
   const sqlItens = env.DB.prepare(
     `SELECT ki.kit_id, ki.tipo, ki.qtd, ki.retiravel, p.id, p.nome, p.preco, p.foto, p.foto_fixa, p.moagem
@@ -121,8 +121,10 @@ async function kitsPublicos(env, base, soId = null) {
   for (const l of ri.results) (linhas.get(l.kit_id) || linhas.set(l.kit_id, []).get(l.kit_id)).push(l);
   return rk.results.map(k => {
     const ls = linhas.get(k.id) || [];
+    const preco = precoDoKit(k.adicional, ls.filter(l => l.tipo === 'item'));
+    if (preco == null) return null;
     return {
-      id: k.id, nome: k.nome, texto: k.texto, preco: k.preco,
+      id: k.id, nome: k.nome, texto: k.texto, preco,
       moagem: moagemValida(k.moagem) ? k.moagem : MOAGEM_PADRAO,
       foto: { url: urlFoto(base, k.foto), largura: k.largura, altura: k.altura },
       itens: ls.filter(l => l.tipo === 'item').map(l => {
@@ -132,7 +134,7 @@ async function kitsPublicos(env, base, soId = null) {
       opcionais: ls.filter(l => l.tipo === 'opcional' && l.preco > 0).map(l => (
         { id: l.id, nome: l.nome, max: l.qtd, preco: l.preco, moagem: !!l.moagem, foto: fotoDoProduto(env, base, l) })),
     };
-  });
+  }).filter(Boolean);
 }
 
 // Fotos da vitrine trocadas pelo painel: { lugar: { url, largura, altura } }
@@ -331,7 +333,7 @@ async function dadosDoPainel(request, env, aparelho) {
   const [rp, rk, ri, rped, rap] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nome, categoria, preco, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
     env.DB.prepare(
-      `SELECT k.id, k.nome, k.texto, k.preco, k.foto, k.moagem, k.na_loja, f.largura, f.altura
+      `SELECT k.id, k.nome, k.texto, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
          FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
     env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
     env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
@@ -352,7 +354,7 @@ async function dadosDoPainel(request, env, aparelho) {
     kits: rk.results.map(k => {
       const ls = porKit.get(k.id) || [];
       return {
-        id: k.id, nome: k.nome, texto: k.texto, preco: k.preco, moagem: k.moagem, naLoja: !!k.na_loja,
+        id: k.id, nome: k.nome, texto: k.texto, adicional: k.adicional, moagem: k.moagem, naLoja: !!k.na_loja,
         foto: k.foto || '', fotoUrl: k.foto ? urlFoto(base, k.foto) : '', largura: k.largura || 0, altura: k.altura || 0,
         itens: ls.filter(l => l.tipo === 'item').map(l => ({ produto: l.produto_id, qtd: l.qtd, retiravel: !!l.retiravel })),
         opcionais: ls.filter(l => l.tipo === 'opcional').map(l => ({ produto: l.produto_id, max: l.qtd })),
@@ -448,7 +450,7 @@ async function salvarKit(request, env, ctx, aparelho, idPedido) {
   const nome = texto(c.nome, 80);
   if (!nome) throw new Recusa(400, 'Digite o nome do kit.');
   const descricao = texto(c.texto, 600);
-  const preco = inteiro(c.preco, 0, 10_000_000, 0);
+  const adicional = inteiro(c.adicional, 0, 10_000_000, 0);
   const fotoId = await conferirFoto(env, c.foto);
   const moagem = moagemValida(c.moagem) ? c.moagem : '';
   const naLoja = c.naLoja ? 1 : 0;
@@ -468,7 +470,7 @@ async function salvarKit(request, env, ctx, aparelho, idPedido) {
   let id = idPedido;
   let antigo = null;
   if (id) {
-    antigo = await env.DB.prepare('SELECT id, nome, preco, foto, na_loja FROM kits WHERE id = ? AND apagado_em IS NULL').bind(id).first();
+    antigo = await env.DB.prepare('SELECT id, nome, adicional, foto, na_loja FROM kits WHERE id = ? AND apagado_em IS NULL').bind(id).first();
     if (!antigo) throw new Recusa(404, 'Kit não encontrado.');
   } else {
     // Endereço do kit na loja: sai do nome na criação e não muda mais (links já enviados continuam valendo)
@@ -479,12 +481,12 @@ async function salvarKit(request, env, ctx, aparelho, idPedido) {
   }
   const t = agora();
   const comandos = [antigo
-    ? env.DB.prepare('UPDATE kits SET nome = ?, texto = ?, preco = ?, foto = ?, moagem = ?, na_loja = ?, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
-      .bind(nome, descricao, preco, fotoId, moagem, naLoja, t, aparelho.nome, id)
+    ? env.DB.prepare('UPDATE kits SET nome = ?, texto = ?, adicional = ?, foto = ?, moagem = ?, na_loja = ?, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
+      .bind(nome, descricao, adicional, fotoId, moagem, naLoja, t, aparelho.nome, id)
     : env.DB.prepare(
-      `INSERT INTO kits (id, nome, texto, preco, foto, moagem, na_loja, ordem, criado_em, atualizado_em, atualizado_por)
+      `INSERT INTO kits (id, nome, texto, adicional, foto, moagem, na_loja, ordem, criado_em, atualizado_em, atualizado_por)
        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM kits), ?, ?, ?)`)
-      .bind(id, nome, descricao, preco, fotoId, moagem, naLoja, t, t, aparelho.nome),
+      .bind(id, nome, descricao, adicional, fotoId, moagem, naLoja, t, t, aparelho.nome),
   env.DB.prepare('DELETE FROM kit_itens WHERE kit_id = ?').bind(id)];
   // Todas as linhas do kit entram numa consulta só (lista em JSON), para caber no limite de consultas do plano gratuito
   const linhas = [
@@ -497,9 +499,9 @@ async function salvarKit(request, env, ctx, aparelho, idPedido) {
        SELECT ?1, json_extract(value, '$.p'), json_extract(value, '$.t'), json_extract(value, '$.q'), json_extract(value, '$.r'), key FROM json_each(?2)`,
     ).bind(id, JSON.stringify(linhas)));
   }
-  if (!antigo) comandos.push(registro(env, aparelho.nome, 'kit novo', nome, `preço ${preco}`));
+  if (!antigo) comandos.push(registro(env, aparelho.nome, 'kit novo', nome, `adicional ${adicional}`));
   else {
-    if (antigo.preco !== preco) comandos.push(registro(env, aparelho.nome, 'preço do kit', nome, `${antigo.preco} > ${preco}`));
+    if (antigo.adicional !== adicional) comandos.push(registro(env, aparelho.nome, 'adicional do kit', nome, `${antigo.adicional} > ${adicional}`));
     if (!!antigo.na_loja !== !!naLoja) comandos.push(registro(env, aparelho.nome, naLoja ? 'kit ligado na loja' : 'kit desligado da loja', nome));
   }
   await env.DB.batch(comandos);

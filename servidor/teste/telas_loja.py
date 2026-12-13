@@ -41,7 +41,7 @@ with sync_playwright() as p:
     expect(pg.locator('#kitPagina h1')).to_have_text('Kit Pausa')
     assert pg.url.endswith('#kit/kit-pausa'), pg.url
     expect(pg.locator('#barra')).to_be_visible()
-    expect(pg.locator('#barraSub')).to_have_text('R$ 189,90')
+    expect(pg.locator('#barraSub')).to_have_text('R$ 213,70')
     pg.wait_for_timeout(600)
     pg.screenshot(path=f'{TELAS}/l03-kit.png', full_page=True)
     # moagem do café
@@ -50,20 +50,20 @@ with sync_playwright() as p:
     # tira o drip (qtd 1: botão Tirar) e uma das duas xícaras
     pg.click('#kitPagina .kl:has-text("Drip Coffee") .kl-botao')
     expect(pg.locator('#kitPagina .kl.fora')).to_have_count(1)
-    expect(pg.locator('#barraSub')).to_contain_text('144,90')
+    expect(pg.locator('#barraSub')).to_contain_text('168,70')
     pg.click('#kitPagina .kl:has-text("Xícara de cerâmica") [data-delta="-1"]')
-    expect(pg.locator('#barraSub')).to_contain_text('105,00')
+    expect(pg.locator('#barraSub')).to_contain_text('128,80')
     # acrescenta prensa e 2 cafés
     pg.click('#kitPagina .kl:has-text("Prensa Francesa") .kl-mais')
     pg.click('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") .kl-mais')
     pg.click('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") [data-delta="1"]')
     expect(pg.locator('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") [data-delta="1"]')).to_be_disabled()
-    # 18990 - 4500 - 3990 + 8990 + 2*5990 = 31470
-    expect(pg.locator('#barraSub')).to_have_text('R$ 314,70 com as mudanças')
+    # 21370 - 4500 - 3990 + 8990 + 2*5990 = 33850 (kit: adicional 2000 + soma dos itens)
+    expect(pg.locator('#barraSub')).to_have_text('R$ 338,50 com as mudanças')
     pg.screenshot(path=f'{TELAS}/l04-kit-mudado.png', full_page=True)
     # devolve o drip
     pg.click('#kitPagina .kl:has-text("Drip Coffee") .kl-botao')
-    expect(pg.locator('#barraSub')).to_contain_text('359,70')
+    expect(pg.locator('#barraSub')).to_contain_text('383,50')
     pg.click('#barraAvancar')
     expect(pg.locator('#t2')).to_be_visible()
     assert pg.url.endswith('#kit/kit-pausa/2'), pg.url
@@ -81,16 +81,16 @@ with sync_playwright() as p:
     pg.click('#barraAvancar')
     expect(pg.locator('#t3')).to_be_visible()
     expect(pg.locator('#barra')).to_be_hidden()
-    expect(pg.locator('#totais .valor-total strong')).to_have_text('R$ 359,70')
+    expect(pg.locator('#totais .valor-total strong')).to_have_text('R$ 383,50')
     pg.click('.bloco-qtd [data-qtd="1"]')
-    expect(pg.locator('#totais .valor-geral strong')).to_have_text('R$ 719,40')
+    expect(pg.locator('#totais .valor-geral strong')).to_have_text('R$ 767,00')
     pg.wait_for_timeout(300)
     pg.screenshot(path=f'{TELAS}/l06-fechar.png', full_page=True)
     # voltar do celular volta um passo e mantém tudo
     pg.go_back(); expect(pg.locator('#t2')).to_be_visible(); assert pg.input_value('#cartaoMsg') == 'Feliz Natal! Com carinho.'
     pg.go_forward(); expect(pg.locator('#t3')).to_be_visible()
     # recarregar no passo 3 mantém o rascunho
-    pg.reload(); expect(pg.locator('#t3')).to_be_visible(); expect(pg.locator('#totais .valor-geral strong')).to_have_text('R$ 719,40')
+    pg.reload(); expect(pg.locator('#t3')).to_be_visible(); expect(pg.locator('#totais .valor-geral strong')).to_have_text('R$ 767,00')
     # envia
     pg.click('#enviar'); expect(pg.locator('#erroForm')).to_have_text('Digite o seu nome.')
     pg.fill('#formWhats input[name=nome]', 'Maria Souza'); pg.fill('#formWhats input[name=contato]', '54999991234')
@@ -103,14 +103,14 @@ with sync_playwright() as p:
     msg = urllib.parse.unquote(link.split('text=')[1])
     print('--- mensagem do WhatsApp ---'); print(msg); print('---')
     assert link.startswith('https://wa.me/5554997081666?text=')
-    assert 'R$ 359,70 por kit (R$ 719,40 no total), sem o frete' in msg and 'Sem: 1× Xícara de cerâmica grande' in msg and '3× Café Especial 250g · Moagem Grossa (Prensa Francesa) · 2 a mais' in msg and '1× Prensa Francesa · acrescentado' in msg, msg
+    assert 'R$ 383,50 por kit (R$ 767,00 no total), sem o frete' in msg and 'Sem: 1× Xícara de cerâmica grande' in msg and '3× Café Especial 250g · Moagem Grossa (Prensa Francesa) · 2 a mais' in msg and '1× Prensa Francesa · acrescentado' in msg, msg
     pg.wait_for_timeout(300)
     pg.screenshot(path=f'{TELAS}/l07-enviado.png')
     # o pedido chegou ao servidor com o mesmo valor
     ped = requests.post(f'{API}/cdn-cgi/local/explorer/api/d1/database/74410078-6497-42ef-ab86-752338721727/raw', json={'sql': 'SELECT nome, contato, kit_nome, mudou, qtd_kits, valor_kit, teste, detalhe FROM pedidos ORDER BY criado_em DESC LIMIT 1', 'params': []}).json()['result'][0]['results']
     linha = dict(zip(ped['columns'], ped['rows'][0]))
     print('pedido no banco:', {k: v for k, v in linha.items() if k != 'detalhe'})
-    assert linha['valor_kit'] == 35970 and linha['qtd_kits'] == 2 and linha['mudou'] == 1 and linha['teste'] == (1 if 'emConstrucao: true' in (RAIZ / 'loja.js').read_text(encoding='utf-8') else 0)
+    assert linha['valor_kit'] == 38350 and linha['qtd_kits'] == 2 and linha['mudou'] == 1 and linha['teste'] == (1 if 'emConstrucao: true' in (RAIZ / 'loja.js').read_text(encoding='utf-8') else 0)
     d = json.loads(linha['detalhe']); print('itens:', [(i['qtd'], i['nome'], i['moagem'], i['extra']) for i in d['itens']], '| retirados:', d['retirados'], '| entrega:', d['entrega'])
     pg.click('#outroKit'); expect(pg.locator('#kitsProntos .kp')).to_have_count(4); assert '#kit' not in pg.url
 

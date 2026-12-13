@@ -166,10 +166,21 @@ const mini = (url, nome) => (url ? `<img class="mini" src="${esc(url)}" alt="" l
 
 // ---------------- Kits ----------------
 // O que falta para o kit aparecer na loja
+// Preço do kit = soma do preço avulso dos itens + adicional de serviço (regra em regras.js, precoDoKit)
+function linhasComPreco(itens) { return itens.map(i => ({ qtd: i.qtd, preco: produto(i.produto)?.preco || 0 })); }
+function precoKit(k) {
+  const ls = linhasComPreco(k.itens);
+  if (!ls.length || ls.some(l => !l.preco)) return null;
+  return (k.adicional || 0) + ls.reduce((t, l) => t + l.qtd * l.preco, 0);
+}
 function faltaNoKit(k) {
   const falta = [];
   if (!k.foto) falta.push('a foto');
-  if (!(k.preco > 0)) falta.push('o preço');
+  if (!k.itens.length) falta.push('os produtos');
+  else {
+    const sem = k.itens.filter(i => !produto(i.produto)?.preco).length;
+    if (sem) falta.push(sem === 1 ? 'o preço avulso de 1 produto' : `o preço avulso de ${sem} produtos`);
+  }
   return falta;
 }
 function seloKit(k) {
@@ -187,7 +198,7 @@ function renderKits() {
         <span class="kit-foto">${k.fotoUrl ? `<img src="${esc(k.fotoUrl)}" alt="" loading="lazy">` : ICONE_FOTO}</span>
         <span class="kit-info">
           <b>${esc(k.nome)}</b>
-          <span class="preco ${k.preco ? '' : 'sem'}">${k.preco ? dinheiro(k.preco) : 'Sem preço'}</span>
+          <span class="preco ${precoKit(k) == null ? 'sem' : ''}">${precoKit(k) == null ? 'Sem preço' : dinheiro(precoKit(k))}</span>
           <span class="kit-meta">${k.itens.length} ${k.itens.length === 1 ? 'item' : 'itens'}${saem ? ` · ${saem} ${saem === 1 ? 'pode sair' : 'podem sair'}` : ''}${entram ? ` · ${entram} ${entram === 1 ? 'opcional' : 'opcionais'}` : ''}</span>
           ${seloKit(k)}
         </span>
@@ -228,7 +239,7 @@ function abrirKit(k) {
   $('#kitTitulo').textContent = k ? k.nome : 'Novo kit';
   formKit.nome.value = k?.nome || '';
   formKit.texto.value = k?.texto || '';
-  formKit.preco.value = campoPreco(k?.preco);
+  formKit.adicional.value = campoPreco(k?.adicional);
   formKit.moagem.innerHTML = `<option value="">Padrão da loja (média)</option>${E.dados.moagens.map(m => `<option value="${esc(m.nome)}">${esc(m.nome)}</option>`).join('')}`;
   formKit.moagem.value = k?.moagem || '';
   formKit.naLoja.checked = k ? k.naLoja : true;
@@ -245,10 +256,15 @@ function renderFotoKit() {
   $('#kitFotoTrocar').hidden = !tem;
 }
 function renderFaltaKit() {
-  const falta = faltaNoKit({ foto: E.kit.foto, preco: lerPreco(formKit.preco.value) });
+  const k = { foto: E.kit.foto, itens: E.kit.itens, adicional: lerPreco(formKit.adicional.value) };
+  const falta = faltaNoKit(k);
   const el = $('#kitFalta');
   el.classList.toggle('atencao', falta.length > 0);
-  el.textContent = falta.length ? `Só aparece quando tiver ${falta.join(' e ')}.` : 'Com foto e preço, o kit entra na loja ao salvar.';
+  el.textContent = falta.length ? `Só aparece quando tiver ${falta.join(' e ')}.` : 'Com foto e preço avulso em todos os produtos, o kit entra na loja ao salvar.';
+  const total = precoKit(k), soma = total == null ? null : total - k.adicional;
+  $('#kitPrecoLoja').innerHTML = total == null
+    ? 'Preço na loja: aparece quando todos os produtos do kit tiverem preço avulso.'
+    : `Preço na loja: <b>${dinheiro(total)}</b> (produtos ${dinheiro(soma)} + adicional ${dinheiro(k.adicional)})`;
 }
 function contador(qtd, min, max, rotulo = '') {
   return `<span class="contador">${rotulo ? `<small>${esc(rotulo)}</small>` : ''}
@@ -257,10 +273,11 @@ function contador(qtd, min, max, rotulo = '') {
     <button type="button" data-passo="1" aria-label="Mais um" ${qtd >= max ? 'disabled' : ''}>+</button></span>`;
 }
 function renderLinhasKit() {
+  if ($('#kitPrecoLoja')) renderFaltaKit();
   $('#kitItens').innerHTML = E.kit.itens.map(i => {
     const p = produto(i.produto);
     if (!p) return '';
-    const nota = !i.retiravel ? '' : p.preco ? `<small>Cada unidade tirada desconta ${dinheiro(p.preco)}.</small>` : '<small class="atencao">Falta o preço avulso do produto: o cliente ainda não consegue retirar.</small>';
+    const nota = !p.preco ? '<small class="atencao">Falta o preço avulso do produto: sem ele o kit não tem preço.</small>' : i.retiravel ? `<small>Cada unidade tirada desconta ${dinheiro(p.preco)}.</small>` : '';
     return `<li class="linha-kit" data-produto="${esc(p.id)}" data-lista="itens">
       ${mini(p.fotoUrl, p.nome)}
       <span class="linha-nome">${esc(p.nome)}<small>${esc(p.categoria)}</small></span>
@@ -313,7 +330,7 @@ formKit.addEventListener('submit', async e => {
   const nome = formKit.nome.value.trim();
   if (!nome) { erro.textContent = 'Digite o nome do kit.'; formKit.nome.focus(); return; }
   const corpo = {
-    nome, texto: formKit.texto.value.trim(), preco: lerPreco(formKit.preco.value), foto: E.kit.foto || null,
+    nome, texto: formKit.texto.value.trim(), adicional: lerPreco(formKit.adicional.value), foto: E.kit.foto || null,
     moagem: formKit.moagem.value, naLoja: formKit.naLoja.checked, itens: E.kit.itens, opcionais: E.kit.opcionais,
   };
   const botao = $('#salvarKit');
@@ -440,7 +457,7 @@ function renderProdutos() {
   }).join('');
   $('#abaProdutos').innerHTML = `
     <div class="lista-topo">
-      <p class="muted">O que entra nos kits. O <b>preço avulso</b> vale quando o cliente inclui ou retira o produto de um kit. Toque no preço para mudar.</p>
+      <p class="muted">O que entra nos kits. O <b>preço avulso</b> forma o preço do kit (soma dos produtos + adicional de serviço) e é o que sai ou entra quando o cliente retira ou inclui. Toque no preço para mudar.</p>
       <button type="button" class="btn btn-cheio" data-acao="novo-produto">+ Produto</button>
     </div>
     ${grupos || '<div class="vazio"><b>Nenhum produto ainda</b>Cadastre os cafés, xícaras, acessórios e caixas que entram nos kits.</div>'}`;
