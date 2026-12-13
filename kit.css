@@ -522,3 +522,4 @@ body[data-etapa="enviado"] .barra { display: none; }
 .foto-grande img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--cinza); border-radius: 10px; }
 .foto-grande p { margin: 12px 44px 0 2px; font-size: 15px; }
 .foto-grande .folha-fechar { top: auto; bottom: 8px; }
+.nota-topo { margin: -6px 0 12px; }

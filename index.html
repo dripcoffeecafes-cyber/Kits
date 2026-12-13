@@ -228,15 +228,24 @@
         </div>
 
         <div class="bloco-form">
-          <h2 class="bloco-titulo">Como entregar</h2>
-          <div class="opcoes-entrega" role="radiogroup" aria-label="Como entregar">
+          <h2 class="bloco-titulo">Como receber</h2>
+          <p class="nota nota-topo">O kit fica pronto em até 2 dias úteis.</p>
+          <div class="opcoes-entrega" role="radiogroup" aria-label="Como receber">
             <label class="opcao">
               <input type="radio" name="entrega" value="local">
-              <span class="opcao-corpo"><b>Entrega agendada em Erechim (RS)</b><small>Você escolhe o dia e o período. O endereço vai no fechamento.</small></span>
+              <span class="opcao-corpo"><b>Entrega em Erechim</b><small>Você escolhe o dia e o período.</small></span>
+            </label>
+            <label class="opcao">
+              <input type="radio" name="entrega" value="retirar">
+              <span class="opcao-corpo"><b>Retirar na Blooming</b><small>Em Erechim. Avisamos pelo WhatsApp quando estiver pronto.</small></span>
             </label>
             <label class="opcao">
               <input type="radio" name="entrega" value="envio">
-              <span class="opcao-corpo"><b>Envio para outra cidade</b><small>Por transportadora: 2 dias úteis de montagem + o prazo do frete, calculado pelo CEP no fechamento.</small></span>
+              <span class="opcao-corpo"><b>Enviar para outra cidade</b><small>Por transportadora. O frete sai pelo CEP.</small></span>
+            </label>
+            <label class="opcao">
+              <input type="radio" name="entrega" value="combinar">
+              <span class="opcao-corpo"><b>Combinar pelo WhatsApp</b><small>A gente acerta a entrega com você.</small></span>
             </label>
           </div>
           <div id="agenda" class="agenda" hidden>
@@ -244,13 +253,13 @@
             <div id="dias" class="dias" role="radiogroup" aria-labelledby="rotDia"></div>
             <p class="campo-rotulo" id="rotJanela">Período</p>
             <div id="janelas" class="janelas" role="radiogroup" aria-labelledby="rotJanela"></div>
-            <p class="nota">Dias úteis, a partir do dia seguinte à montagem. Feriado móvel: a equipe confirma.</p>
+            <p class="nota">Só dias úteis.</p>
           </div>
           <div id="prazoEnvio" class="agenda" hidden>
             <label class="campo">Precisa chegar até <span class="opcional">(opcional)</span>
               <input type="date" id="chegarAte">
             </label>
-            <p class="nota">A equipe confere se o prazo da transportadora atende a essa data.</p>
+            <p class="nota">A gente confere se o prazo atende.</p>
           </div>
         </div>
         <p class="recomecar"><button type="button" class="btn-texto pequeno" data-recomecar>Recomeçar do zero</button></p>

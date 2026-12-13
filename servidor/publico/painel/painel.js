@@ -816,6 +816,8 @@ function linkWhats(contato) {
 }
 function textoEntrega(e) {
   if (e?.tipo === 'local') return `Agendada em Erechim${e.dia ? `, ${diaCurto(e.dia)}` : ''}${JANELAS[e.janela] ? `, ${JANELAS[e.janela]}` : ''}`;
+  if (e?.tipo === 'retirar') return 'Retira na Blooming (avisar pelo WhatsApp quando estiver pronto)';
+  if (e?.tipo === 'combinar') return 'Combinar a entrega pelo WhatsApp';
   return `Transportadora${e?.chegarAte ? `, precisa chegar até ${diaCurto(e.chegarAte)}` : ''}`;
 }
 function renderPedidos() {

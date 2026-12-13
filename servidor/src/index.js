@@ -189,9 +189,9 @@ async function criarPedido(request, env) {
   const qtdKits = inteiro(c.qtdKits, 1, MAX_KITS, 1);
   const cartao = c.cartao?.ligado ? { para: texto(c.cartao.para, 60), de: texto(c.cartao.de, 60), msg: texto(c.cartao.msg, 300) } : null;
   const e = c.entrega || {};
-  const entrega = e.tipo === 'local'
-    ? { tipo: 'local', dia: dataIso(e.dia), janela: texto(e.janela, 20) }
-    : { tipo: 'envio', chegarAte: dataIso(e.chegarAte) };
+  const entrega = e.tipo === 'local' ? { tipo: 'local', dia: dataIso(e.dia), janela: texto(e.janela, 20) }
+    : e.tipo === 'retirar' || e.tipo === 'combinar' ? { tipo: e.tipo }
+      : { tipo: 'envio', chegarAte: dataIso(e.chegarAte) };
   const detalhe = { itens, retirados: itensRetirados(kit, v.escolha), cartao, entrega, obs: texto(c.obs, 400) };
   const id = crypto.randomUUID();
   await env.DB.prepare(

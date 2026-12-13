@@ -96,6 +96,8 @@ function textoEntrega() {
     return `Agendada em ${LOJA.entrega.cidadeLocal}${e.dia ? `, ${diaCurto(e.dia)}` : ''}${j ? `, ${j.nome.toLowerCase()} (${j.horas})` : ''}`;
   }
   if (e.tipo === 'envio') return `Transportadora${e.chegarAte ? `, precisa chegar até ${diaCurto(e.chegarAte)}` : ''}`;
+  if (e.tipo === 'retirar') return `Retirar na Blooming, em ${LOJA.entrega.cidadeLocal}`;
+  if (e.tipo === 'combinar') return 'Combinar pelo WhatsApp';
   return '';
 }
 const cartaoPronto = () => s.cartao.ligado && s.cartao.msg.trim();
@@ -364,7 +366,7 @@ function renderTotais() {
   $('#totais').innerHTML = t ? `
     ${linhasValores(t)}
     ${t.n > 1 ? `<div class="valor-linha valor-geral"><span>Total (${t.n} kits)</span><strong>${dinheiro(t.total)}</strong></div>` : ''}
-    <p class="nota">Frete à parte, calculado pelo CEP de entrega.${t.n >= 10 ? ' Para muitos kits ou endereços diferentes, a equipe combina tudo pelo WhatsApp.' : ''}</p>` : '';
+    ${s.entrega.tipo === 'retirar' ? '' : `<p class="nota">${s.entrega.tipo === 'combinar' ? 'A entrega a gente combina pelo WhatsApp.' : 'Frete à parte, calculado pelo CEP.'}${t.n >= 10 ? ' Para muitos kits ou endereços diferentes, a gente combina tudo pelo WhatsApp.' : ''}</p>`}` : '';
 }
 
 // ---------------- Resumo: painel ao lado (computador) e barra (celular) ----------------
@@ -415,7 +417,7 @@ function podeAvancar(mostrar, alvo = s.passo + 1) {
       if (mostrar) { irPara(2); aviso('Escreva a mensagem do cartão ou desligue o cartão.'); $('#cartaoMsg').focus({ preventScroll: false }); }
       return false;
     }
-    if (!s.entrega.tipo) { if (mostrar) { irPara(2); aviso('Escolha como entregar.'); $('.opcoes-entrega').scrollIntoView({ block: 'center' }); } return false; }
+    if (!s.entrega.tipo) { if (mostrar) { irPara(2); aviso('Escolha como receber o kit.'); $('.opcoes-entrega').scrollIntoView({ block: 'center' }); } return false; }
     if (s.entrega.tipo === 'local' && (!s.entrega.dia || !s.entrega.janela)) {
       if (mostrar) { irPara(2); aviso('Escolha o dia e o período da entrega.'); $('#agenda').scrollIntoView({ block: 'center' }); }
       return false;
@@ -659,7 +661,7 @@ $$('input[name="entrega"]').forEach(r => r.addEventListener('change', () => {
   s.entrega.tipo = r.value;
   $('#agenda').hidden = s.entrega.tipo !== 'local';
   $('#prazoEnvio').hidden = s.entrega.tipo !== 'envio';
-  guardarRascunho(); renderResumo();
+  guardarRascunho(); renderResumo(); renderTotais();
 }));
 $('#dias').addEventListener('click', e => {
   const b = e.target.closest('[data-dia]'); if (!b) return;
