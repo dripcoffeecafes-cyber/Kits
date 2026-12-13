@@ -75,9 +75,16 @@ with sync_playwright() as p:
     print('produtos no banco:', linhas)
     pg.screenshot(path=f'{TELAS}/p04-produtos.png', full_page=True)
     # preço direto na lista
-    campo = pg.locator('#abaProdutos li', has_text='Prensa Francesa').locator('.preco-rapido input')
+    campo = pg.locator('#abaProdutos li', has_text='Prensa Francesa').locator('input[data-campo=preco]')
     campo.fill('89,90'); campo.press('Enter')
-    expect(pg.locator('#aviso')).to_contain_text('Prensa Francesa: R$')
+    expect(pg.locator('#aviso')).to_contain_text('Prensa Francesa: preço R$')
+    # custo direto na lista, e o Tab leva ao próximo campo sem perder o que foi digitado
+    custo = pg.locator('#abaProdutos li', has_text='Prensa Francesa').locator('input[data-campo=custo]')
+    custo.fill('41,5'); custo.press('Tab')
+    expect(pg.locator('#aviso')).to_contain_text('Prensa Francesa: custo R$')
+    expect(pg.locator('#abaProdutos li', has_text='Prensa Francesa').locator('input[data-campo=custo]')).to_have_value('41,50')
+    assert sql("SELECT custo FROM produtos WHERE nome = 'Prensa Francesa'")['result'][0]['results']['rows'][0][0] == 4150
+    pg.screenshot(path=f'{TELAS}/p04b-produtos-custo.png')
     # abrir e conferir a moagem sugerida
     pg.click('#abaProdutos li:has-text("Drip Coffee") .prod-abrir')
     assert not pg.is_checked('#formProduto input[name=moagem]'), 'drip não deve pedir moagem'

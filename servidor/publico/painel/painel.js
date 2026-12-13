@@ -475,14 +475,17 @@ function renderProdutos() {
       return `<li data-id="${esc(p.id)}">
         <button type="button" class="prod-abrir" data-acao="abrir-produto">
           ${mini(p.fotoUrl, p.nome)}
-          <span class="linha-nome">${esc(p.nome)}<small>${uso ? `em ${uso} ${uso === 1 ? 'kit' : 'kits'}` : 'fora dos kits'} · ${p.custo ? `custo ${dinheiro(p.custo)}` : 'sem custo'}</small></span>
+          <span class="linha-nome">${esc(p.nome)}<small>${uso ? `em ${uso} ${uso === 1 ? 'kit' : 'kits'}` : 'fora dos kits'}</small></span>
         </button>
-        <label class="preco-rapido ${p.preco ? '' : 'sem'}"><i>R$</i><input inputmode="decimal" autocomplete="off" value="${campoPreco(p.preco)}" placeholder="0,00" aria-label="Preço avulso de ${esc(p.nome)}"></label>
+        <span class="rapidos">
+          <label class="rapido"><small>Preço</small><span class="preco-rapido ${p.preco ? '' : 'sem'}"><i>R$</i><input data-campo="preco" inputmode="decimal" autocomplete="off" value="${campoPreco(p.preco)}" placeholder="0,00" aria-label="Preço avulso de ${esc(p.nome)}"></span></label>
+          <label class="rapido"><small>Custo</small><span class="preco-rapido ${p.custo ? '' : 'sem'}"><i>R$</i><input data-campo="custo" inputmode="decimal" autocomplete="off" value="${campoPreco(p.custo)}" placeholder="0,00" aria-label="Custo de ${esc(p.nome)}"></span></label>
+        </span>
       </li>`; }).join('')}</ul>`;
   }).join('');
   $('#abaProdutos').innerHTML = `
     <div class="lista-topo">
-      <p class="muted">O que entra nos kits. O <b>preço avulso</b> forma o preço do kit (soma dos produtos + adicional de serviço) e é o que sai ou entra quando o cliente retira ou inclui. Toque no preço para mudar.</p>
+      <p class="muted">O que entra nos kits. O <b>preço avulso</b> forma o preço do kit (soma dos produtos + adicional de serviço) e é o que sai ou entra quando o cliente retira ou inclui. Preço e custo mudam direto aqui: digite e passe para o próximo. O custo serve só para a margem e o cliente nunca vê.</p>
       <button type="button" class="btn btn-cheio" data-acao="novo-produto">+ Produto</button>
     </div>
     ${grupos || '<div class="vazio"><b>Nenhum produto ainda</b>Cadastre os cafés, xícaras, acessórios e caixas que entram nos kits.</div>'}`;
@@ -495,18 +498,24 @@ $('#abaProdutos').addEventListener('click', e => {
 });
 $('#abaProdutos').addEventListener('focusin', e => { if (e.target.matches('.preco-rapido input')) e.target.select(); });
 $('#abaProdutos').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.preco-rapido input')) e.target.blur(); });
+// Preço e custo direto na lista: grava ao sair do campo, sem redesenhar a lista (o foco segue para o próximo campo)
 $('#abaProdutos').addEventListener('change', async e => {
   if (!e.target.matches('.preco-rapido input')) return;
-  const p = produto(e.target.closest('[data-id]').dataset.id);
-  const preco = lerPreco(e.target.value);
-  if (!p || preco === p.preco) { e.target.value = campoPreco(p?.preco); return; }
-  const antes = p.preco;
+  const campo = e.target.dataset.campo, input = e.target;
+  const p = produto(input.closest('[data-id]').dataset.id);
+  const valor = lerPreco(input.value);
+  if (!p || valor === p[campo]) { input.value = campoPreco(p?.[campo]); return; }
+  const antes = p[campo], rotulo = campo === 'custo' ? 'custo' : 'preço';
+  const marcar = () => {
+    input.value = campoPreco(p[campo]);
+    input.closest('.preco-rapido').classList.toggle('sem', !p[campo]);
+    renderKits();
+  };
   try {
-    await api('PUT', `produtos/${p.id}`, { preco });
-    p.preco = preco;
-    renderProdutos();
-    aviso(`${p.nome}: ${preco ? dinheiro(preco) : 'sem preço'}`, { acao: { texto: 'Desfazer', fn: async () => { try { await api('PUT', `produtos/${p.id}`, { preco: antes }); p.preco = antes; renderProdutos(); } catch (err) { falhou(err); } } } });
-  } catch (err) { falhou(err); e.target.value = campoPreco(p.preco); }
+    await api('PUT', `produtos/${p.id}`, { [campo]: valor });
+    p[campo] = valor; marcar();
+    aviso(`${p.nome}: ${rotulo} ${valor ? dinheiro(valor) : 'zerado'}`, { acao: { texto: 'Desfazer', fn: async () => { try { await api('PUT', `produtos/${p.id}`, { [campo]: antes }); p[campo] = antes; marcar(); } catch (err) { falhou(err); } } } });
+  } catch (err) { falhou(err); input.value = campoPreco(p[campo]); }
 });
 
 const dlgProduto = $('#dlgProduto'), formProduto = $('#formProduto');

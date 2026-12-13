@@ -287,3 +287,10 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .taxas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .conta .resumo b { font-size: 19px; white-space: nowrap; }
 .conta .resumo div { padding: 12px 10px; min-width: 0; }
+
+/* Preço e custo lado a lado na lista de produtos */
+.rapidos { display: flex; gap: 8px; flex: none; }
+.rapido { display: flex; flex-direction: column; gap: 2px; }
+.rapido small { font-size: 10.500px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.rapido .preco-rapido { width: 104px; }
+@media (max-width: 480px) { .rapido .preco-rapido { width: 92px; padding: 0 8px; } .rapido .preco-rapido input { font-size: 15.500px; } }
