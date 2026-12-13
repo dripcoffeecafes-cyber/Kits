@@ -511,3 +511,14 @@ body[data-etapa="enviado"] .barra { display: none; }
   .folha-opcoes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .folha-opcao:not(.on):hover { background: var(--cinza); }
 }
+
+/* Foto do item ampliada ao tocar (página do kit) */
+.kl-foto-botao { flex: none; padding: 0; border: 0; background: none; border-radius: 10px; cursor: zoom-in; }
+.kl-foto-botao:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.foto-grande { border: 0; padding: 18px 18px 14px; width: min(92vw, 520px); border-radius: var(--r); background: #fff; color: var(--tinta); cursor: zoom-out; }
+.foto-grande::backdrop { background: rgba(40, 40, 40, .6); }
+.foto-grande[open] { animation: foto-abre .18s ease-out; }
+@keyframes foto-abre { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+.foto-grande img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--cinza); border-radius: 10px; }
+.foto-grande p { margin: 12px 44px 0 2px; font-size: 15px; }
+.foto-grande .folha-fechar { top: auto; bottom: 8px; }

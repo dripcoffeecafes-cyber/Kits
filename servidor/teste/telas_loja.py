@@ -44,6 +44,13 @@ with sync_playwright() as p:
     expect(pg.locator('#barraSub')).to_have_text('R$ 213,70')
     pg.wait_for_timeout(600)
     pg.screenshot(path=f'{TELAS}/l03-kit.png', full_page=True)
+    # tocar na foto do item amplia; tocar de novo fecha
+    pg.locator('#kitPagina .kl-foto-botao').first.click()
+    expect(pg.locator('#folhaFoto')).to_be_visible()
+    expect(pg.locator('#folhaFotoNome')).not_to_be_empty()
+    pg.wait_for_timeout(300); pg.screenshot(path=f'{TELAS}/l03b-foto-item.png')
+    pg.locator('#folhaFoto').click()
+    expect(pg.locator('#folhaFoto')).to_be_hidden()
     # moagem do café
     pg.click('#kitPagina .moagem:has-text("Grossa")')
     expect(pg.locator('#kitPagina .moagem.on')).to_have_text('Grossa')

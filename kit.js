@@ -118,7 +118,9 @@ function aviso(texto, acao) {
 
 // ---------------- Peças de desenho ----------------
 const miniatura = (src, nome, cls) => (src
-  ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" decoding="async">`
+  ? cls === 'kl-foto'   // foto do item na página do kit: tocar amplia (folhaFoto)
+    ? `<button type="button" class="kl-foto-botao" data-ampliar="${esc(src)}" data-nome="${esc(nome)}" aria-label="Ver a foto de ${esc(nome)} maior"><img class="${cls}" src="${esc(src)}" alt="" loading="lazy" decoding="async"></button>`
+    : `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" decoding="async">`
   : `<span class="${cls} sem-foto" aria-hidden="true">${esc((nome || '?').trim().charAt(0).toUpperCase())}</span>`);
 const ICONE_LIXO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2m-7 0 1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICONE_CAMERA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
@@ -492,6 +494,13 @@ window.addEventListener('hashchange', () => lerEndereco());
 // ---------------- Eventos ----------------
 document.addEventListener('click', e => {
   if (e.target.closest('[data-recarregar]')) { carregar(); return; }
+  const ampliar = e.target.closest('[data-ampliar]');
+  if (ampliar) {
+    $('#folhaFotoImg').src = ampliar.dataset.ampliar; $('#folhaFotoImg').alt = ampliar.dataset.nome;
+    $('#folhaFotoNome').textContent = ampliar.dataset.nome;
+    $('#folhaFoto').showModal();
+    return;
+  }
   if (e.target.closest('[data-avancar]')) { avancar(); return; }
   // Voltar ao kit original: desfaz o que o cliente tirou, acrescentou e a moagem escolhida
   if (e.target.closest('[data-desfazer]')) {
@@ -597,6 +606,8 @@ function fecharFolhaMoagem() {
   const d = $('#folhaMoagem');
   if (d.open) { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); }
 }
+// Foto ampliada do item: fecha ao tocar em qualquer lugar (ou no X, ou com Esc)
+$('#folhaFoto').addEventListener('click', () => $('#folhaFoto').close());
 $('#folhaMoagem').addEventListener('click', e => {
   if (e.target === e.currentTarget || e.target.closest('[data-folha-fechar]')) { fecharFolhaMoagem(); return; }   // toque fora da folha também fecha
   const op = e.target.closest('[data-folha-moagem]');
