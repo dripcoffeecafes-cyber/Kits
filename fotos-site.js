@@ -35,7 +35,4 @@ export const LUGARES = [
     ladoMax: 1600,
   })),
 ];
-// Foto do link (WhatsApp e redes): o painel gera sozinho a partir da capa sempre que ela muda; não aparece na aba Site.
-LUGARES.push({ id: 'compartilhar', nome: 'Foto do link compartilhado', auto: true, largura: 1200, altura: 630, proporcao: '1,9:1',
-  padrao: 'img/compartilhar.jpg', descricao: 'Kit de presente da Blooming Club', ladoMax: 1200 });
 export const LUGAR = Object.fromEntries(LUGARES.map(l => [l.id, l]));

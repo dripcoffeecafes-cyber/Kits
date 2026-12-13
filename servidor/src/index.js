@@ -150,13 +150,6 @@ async function catalogo(request, env) {
   return json({ v: 1, kits, site }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
 }
 
-// Foto que aparece quando alguém compartilha o link da loja (og:image). Sem a gerada pelo painel, a padrão do site.
-async function fotoDoLink(env) {
-  const f = await env.DB.prepare(`SELECT f.dados FROM fotos_site s JOIN fotos f ON f.id = s.foto WHERE s.lugar = 'compartilhar' AND f.tipo = 'image/jpeg'`).first();
-  if (!f) return Response.redirect(`${env.LOJA_URL}/img/compartilhar.jpg`, 302);
-  return new Response(f.dados instanceof ArrayBuffer ? f.dados : new Uint8Array(f.dados),
-    { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
-}
 async function foto(env, id) {
   const f = await env.DB.prepare('SELECT tipo, dados FROM fotos WHERE id = ?').bind(id).first();
   if (!f) return new Response('Foto não encontrada.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
@@ -663,7 +656,6 @@ async function rotear(request, env, ctx) {
     if (caminho === '/api/pedidos' && metodo === 'POST') return criarPedido(request, env);
     throw new Recusa(404, 'Não encontrado.');
   }
-  if (caminho === '/compartilhar.jpg' && (metodo === 'GET' || metodo === 'HEAD')) return fotoDoLink(env);
   if (caminho.startsWith('/painel/api/')) return painel(request, env, ctx, caminho.slice('/painel/api/'.length), metodo);
   if (caminho === '/') return Response.redirect(`${url.origin}/painel/`, 302);
   return new Response('Não encontrado.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
