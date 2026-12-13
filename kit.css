@@ -316,10 +316,17 @@ section[id] { scroll-margin-top: 120px; }
 .opcao input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--acento); flex: none; }
 .opcao-corpo { display: flex; flex-direction: column; gap: 2px; }
 .opcao-corpo small { color: var(--tinta-2); font-size: 13.5px; line-height: 1.4; }
-.agenda { margin-top: 6px; }
-.dias { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 4px; }
-.dias::-webkit-scrollbar { display: none; }
-.dia, .janela { flex: none; display: flex; flex-direction: column; align-items: center; border: 1.5px solid var(--linha); border-radius: var(--r-p); background: #fff; padding: 8px 12px; min-width: 64px; transition: background .2s, color .2s, border-color .2s; }
+.agenda { padding: 4px 14px 14px; border: 1.5px solid var(--acento); border-radius: var(--r-p); background: #fff; }
+.agenda .campo-rotulo { margin-top: 10px; }
+/* Como receber: os detalhes da opção escolhida aparecem logo embaixo dela (celular: uma coluna, na ordem abaixo) */
+.opcoes-entrega > .opcao:has([value="local"]) { order: 1; }
+.opcoes-entrega > .agenda-local { order: 2; }
+.opcoes-entrega > .opcao:has([value="retirar"]) { order: 3; }
+.opcoes-entrega > .opcao:has([value="combinar"]) { order: 4; }
+.opcoes-entrega > .opcao:has([value="envio"]) { order: 5; }
+.opcoes-entrega > .agenda-envio { order: 6; }
+.dias { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.dia, .janela { flex: none; display: flex; flex-direction: column; align-items: center; border: 1.5px solid var(--linha); border-radius: var(--r-p); background: #fff; padding: 8px 6px; min-width: 0; transition: background .2s, color .2s, border-color .2s; }
 .dia span { font-size: 12.5px; color: var(--tinta-2); }
 .dia b { font: 700 18px var(--forte); }
 .dia.on, .janela.on { background: var(--acento); color: #fff; border-color: var(--acento); }
@@ -414,7 +421,11 @@ body[data-etapa="enviado"] .barra { display: none; }
   .entrega-vitrine { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 30px 28px; }
   .moagens { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 380px; }
   .cartao-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-  .janelas { max-width: 420px; }
+  /* computador e tablet: opções em 2 colunas; os detalhes ocupam a linha toda, logo abaixo da opção escolhida */
+  .opcoes-entrega { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opcoes-entrega > * { order: 0 !important; }
+  .opcoes-entrega > .agenda { grid-column: 1 / -1; }
+  .dias { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .insta-fileira { grid-auto-columns: minmax(160px, 23%); }
 }
 @media (min-width: 1024px) {
@@ -461,7 +472,6 @@ body[data-etapa="enviado"] .barra { display: none; }
   .montar { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 40px; align-items: start; padding: 0 24px; }
   .painel { display: flex; position: sticky; top: calc(var(--topo) + 23px); margin-top: 30px; max-height: calc(100vh - var(--topo) - 46px); overflow: hidden; }
   .barra { display: none !important; }
-  .dias { margin: 0; padding: 2px 0 4px; flex-wrap: wrap; }
   .passo-cab { padding-top: 32px; }
   .aviso { bottom: 28px; }
   /* no passo 1 a página do kit ocupa tudo: foto à esquerda, o kit e o botão à direita */

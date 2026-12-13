@@ -238,6 +238,12 @@
               <input type="radio" name="entrega" value="retirar">
               <span class="opcao-corpo"><b>Retirar na Blooming</b><small>Em Erechim. Avisamos pelo WhatsApp quando estiver pronto.</small></span>
             </label>
+            <div id="agenda" class="agenda agenda-local" hidden>
+              <p class="campo-rotulo" id="rotDia">Dia da entrega</p>
+              <div id="dias" class="dias" role="radiogroup" aria-labelledby="rotDia"></div>
+              <p class="campo-rotulo" id="rotJanela">Período</p>
+              <div id="janelas" class="janelas" role="radiogroup" aria-labelledby="rotJanela"></div>
+            </div>
             <label class="opcao">
               <input type="radio" name="entrega" value="combinar">
               <span class="opcao-corpo"><b>Combinar pelo WhatsApp</b><small>A gente acerta a entrega com você.</small></span>
@@ -246,19 +252,12 @@
               <input type="radio" name="entrega" value="envio">
               <span class="opcao-corpo"><b>Enviar para outra cidade</b><small>Por transportadora. O frete sai pelo CEP.</small></span>
             </label>
-          </div>
-          <div id="agenda" class="agenda" hidden>
-            <p class="campo-rotulo" id="rotDia">Dia da entrega</p>
-            <div id="dias" class="dias" role="radiogroup" aria-labelledby="rotDia"></div>
-            <p class="campo-rotulo" id="rotJanela">Período</p>
-            <div id="janelas" class="janelas" role="radiogroup" aria-labelledby="rotJanela"></div>
-            <p class="nota">Só dias úteis.</p>
-          </div>
-          <div id="prazoEnvio" class="agenda" hidden>
-            <label class="campo">Precisa chegar até <span class="opcional">(opcional)</span>
-              <input type="date" id="chegarAte">
-            </label>
-            <p class="nota">A gente confere se o prazo atende.</p>
+            <div id="prazoEnvio" class="agenda agenda-envio" hidden>
+              <label class="campo">Precisa chegar até <span class="opcional">(opcional)</span>
+                <input type="date" id="chegarAte">
+              </label>
+              <p class="nota">A gente confere se o prazo atende.</p>
+            </div>
           </div>
         </div>
         <p class="recomecar"><button type="button" class="btn-texto pequeno" data-recomecar>Recomeçar do zero</button></p>
