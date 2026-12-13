@@ -544,11 +544,13 @@ document.addEventListener('click', e => {
     botao.hidden = false;
     return;
   }
-  // "Comprar este kit": o kit como foi cadastrado, direto para o cartão e a entrega (a moagem fica a sugerida, e a revisão mostra)
+  // "Comprar": o kit como foi cadastrado, direto para o cartão e a entrega.
+  // Com café em pacote, antes abre a tela rápida da moagem (folhaMoagem); sem café, segue o link.
   const direto = e.target.closest('[data-direto]');
   if (direto) {
-    s.kitId = direto.dataset.direto; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
-    guardarRascunho();
+    const kit = acharKit(direto.dataset.direto);
+    if (kit && cafesDoKit(kit).length) { e.preventDefault(); abrirFolhaMoagem(kit); return; }
+    comprarDireto(direto.dataset.direto, {});
     return;   // o link segue para #kit/<id>/2
   }
   // âncoras da vitrine: rolagem descontando o topo fixo
@@ -558,6 +560,62 @@ document.addEventListener('click', e => {
     if (alvo) { e.preventDefault(); window.scrollTo({ top: alvo.getBoundingClientRect().top + scrollY - ($('.topo-vitrine').offsetHeight + 8), behavior: 'smooth' }); }
   }
 });
+// ---------------- Comprar sem personalizar: tela rápida da moagem ----------------
+// Nada vem marcado: grão ou pó errado estraga o presente, então o cliente escolhe cada café antes de seguir.
+const USO_MOAGEM = { 'Em grãos': 'Para moer na hora', Fina: 'Espresso e moka', Média: 'Coado e filtro', Grossa: 'Prensa francesa' };
+const cafesDoKit = kit => kit.itens.filter(i => i.moagem);
+const folha = { kitId: null, moagens: {} };
+function comprarDireto(id, moagens) {
+  s.kitId = id; s.escolha = { itens: {}, extras: {} }; s.moagens = moagens; s.qtdKits = 1;
+  guardarRascunho();
+}
+function abrirFolhaMoagem(kit) {
+  folha.kitId = kit.id; folha.moagens = {};
+  $('#folhaKit').textContent = `${kit.nome} · ${dinheiro(kit.preco)}`;
+  renderFolhaMoagem();
+  const d = $('#folhaMoagem');
+  if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+}
+function renderFolhaMoagem() {
+  const kit = acharKit(folha.kitId);
+  if (!kit) return;
+  const cafes = cafesDoKit(kit);
+  $('#folhaCafes').innerHTML = cafes.map(c => `
+    <div class="folha-cafe">
+      ${cafes.length > 1 ? `<p class="folha-cafe-nome">${c.qtd}× ${esc(c.nome)}</p>` : `<p class="folha-cafe-nome folha-so">${c.qtd}× ${esc(c.nome)}</p>`}
+      <div class="folha-opcoes" role="radiogroup" aria-label="Moagem de ${esc(c.nome)}">${MOAGENS.map(m => {
+        const on = folha.moagens[c.id] === m.nome;
+        return `<button type="button" role="radio" class="folha-opcao ${on ? 'on' : ''}" aria-checked="${on}" data-folha-moagem="${esc(m.nome)}" data-produto="${esc(c.id)}"><b>${esc(m.curto)}</b><small>${esc(USO_MOAGEM[m.curto] || '')}</small></button>`;
+      }).join('')}</div>
+    </div>`).join('');
+  const faltam = cafes.filter(c => !folha.moagens[c.id]).length;
+  const b = $('#folhaSeguir');
+  b.classList.toggle('esperando', faltam > 0);
+  b.textContent = faltam === 0 ? 'Continuar: cartão e entrega' : cafes.length > 1 && faltam < cafes.length ? `Falta a moagem de ${faltam} café${faltam > 1 ? 's' : ''}` : 'Escolha a moagem';
+}
+function fecharFolhaMoagem() {
+  const d = $('#folhaMoagem');
+  if (d.open) { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); }
+}
+$('#folhaMoagem').addEventListener('click', e => {
+  if (e.target === e.currentTarget || e.target.closest('[data-folha-fechar]')) { fecharFolhaMoagem(); return; }   // toque fora da folha também fecha
+  const op = e.target.closest('[data-folha-moagem]');
+  if (op) {
+    folha.moagens[op.dataset.produto] = op.dataset.folhaMoagem;
+    renderFolhaMoagem();
+    $(`#folhaCafes [data-produto="${CSS.escape(op.dataset.produto)}"][data-folha-moagem="${CSS.escape(op.dataset.folhaMoagem)}"]`)?.focus({ preventScroll: true });
+  }
+});
+$('#folhaSeguir').addEventListener('click', () => {
+  const kit = acharKit(folha.kitId);
+  if (!kit) { fecharFolhaMoagem(); return; }
+  const falta = cafesDoKit(kit).find(c => !folha.moagens[c.id]);
+  if (falta) { $(`#folhaCafes [data-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
+  comprarDireto(kit.id, { ...folha.moagens });
+  fecharFolhaMoagem();
+  location.hash = enderecoKit(kit.id, 2);
+});
+
 $('#painelAvancar').addEventListener('click', avancar);
 $('#barraAvancar').addEventListener('click', avancar);
 window.addEventListener('scroll', atualizarBarraVitrine, { passive: true });

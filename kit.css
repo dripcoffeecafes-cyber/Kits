@@ -485,3 +485,29 @@ body[data-etapa="enviado"] .barra { display: none; }
   * { transition: none !important; scroll-behavior: auto !important; }
   .faixa-corre { animation: none; }
 }
+
+/* Tela rápida da moagem ("Comprar" sem personalizar): folha que sobe no celular, caixa no centro no computador */
+.folha { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 520px; max-height: 88vh; background: transparent; color: var(--tinta); }
+.folha::backdrop { background: rgba(40, 40, 40, .45); }
+.folha[open] { animation: folha-sobe .22s ease-out; }
+@keyframes folha-sobe { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.folha-dentro { position: relative; background: #fff; border-radius: var(--r) var(--r) 0 0; padding: 22px 18px calc(18px + var(--seguro-baixo)); max-height: 88vh; overflow-y: auto; }
+.folha-fechar { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--cinza); color: var(--tinta); font-size: 24px; line-height: 1; }
+.folha-kit { margin: 0 48px 4px 0; color: var(--tinta-2); font-size: 14px; }
+.folha h2 { margin: 0 48px 14px 0; font-family: var(--forte); font-size: 21px; }
+.folha-cafe { margin-bottom: 16px; }
+.folha-cafe-nome { margin: 0 0 8px; font-size: 15px; }
+.folha-so { color: var(--tinta-2); font-size: 14px; }
+.folha-opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.folha-opcao { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 58px; padding: 9px 12px; border: 1px solid var(--linha); border-radius: var(--r-p); background: #fff; color: var(--tinta); text-align: left; }
+.folha-opcao b { font-size: 15px; }
+.folha-opcao small { font-size: 12.5px; color: var(--tinta-2); }
+.folha-opcao.on { background: var(--acento); border-color: var(--acento); color: #fff; }
+.folha-opcao.on small { color: #fff; }
+.folha .pilula-bloco { margin-top: 4px; }
+@media (min-width: 1024px) {
+  .folha { margin: auto; }
+  .folha-dentro { border-radius: var(--r); padding: 26px 24px 24px; }
+  .folha-opcoes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .folha-opcao:not(.on):hover { background: var(--cinza); }
+}

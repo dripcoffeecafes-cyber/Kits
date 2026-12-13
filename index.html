@@ -342,6 +342,17 @@
 
   <div id="aviso" class="aviso" role="status" hidden></div>
 
+  <!-- "Comprar" sem personalizar: tela rápida da moagem antes do cartão e da entrega -->
+  <dialog id="folhaMoagem" class="folha" aria-labelledby="folhaTitulo">
+    <div class="folha-dentro">
+      <button type="button" class="folha-fechar" data-folha-fechar aria-label="Fechar">×</button>
+      <p class="folha-kit" id="folhaKit"></p>
+      <h2 id="folhaTitulo">Como você quer o café?</h2>
+      <div id="folhaCafes"></div>
+      <button type="button" id="folhaSeguir" class="pilula pilula-acento pilula-grande pilula-bloco esperando">Escolha a moagem</button>
+    </div>
+  </dialog>
+
   <footer class="rodape">
     <div class="rodape-caixa">
       <img class="rodape-logo" src="./marca/logo-blooming-club.svg" alt="Blooming Club" width="96" height="64" loading="lazy">
