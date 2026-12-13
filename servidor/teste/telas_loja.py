@@ -38,7 +38,15 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{TELAS}/l02-kits.png')
     # abre o kit pela foto
     pg.click('#kitsProntos .kp:has-text("Kit Pausa") .kp-foto')
+    # personalizar também pede a moagem antes, sem nada marcado
+    expect(pg.locator('#folhaMoagem')).to_be_visible()
+    expect(pg.locator('#folhaSeguir')).to_have_text('Escolha a moagem')
+    pg.click('#folhaCafes .folha-opcao:has-text("Média")')
+    expect(pg.locator('#folhaSeguir')).to_have_text('Continuar: personalizar')
+    pg.wait_for_timeout(250); pg.screenshot(path=f'{TELAS}/l02b-moagem-personalizar.png')
+    pg.click('#folhaSeguir')
     expect(pg.locator('#kitPagina h1')).to_have_text('Kit Pausa')
+    expect(pg.locator('#kitPagina .moagem.on')).to_have_text('Média')
     assert pg.url.endswith('#kit/kit-pausa'), pg.url
     expect(pg.locator('#barra')).to_be_visible()
     expect(pg.locator('#barraSub')).to_have_text('R$ 213,70')
@@ -155,6 +163,9 @@ with sync_playwright() as p:
     pg.evaluate("window.scrollTo(0, document.querySelector('#kits').offsetTop - 90)"); pg.wait_for_timeout(400)
     pg.screenshot(path=f'{TELAS}/c02-kits.png')
     pg.click('#kitsProntos .kp:has-text("Kit Prensa Francesa") .kp-personalizar')
+    expect(pg.locator('#folhaMoagem')).to_be_visible()
+    for b in pg.locator('#folhaCafes .folha-opcoes').all(): b.locator('.folha-opcao:has-text("Grossa")').click()
+    pg.click('#folhaSeguir')
     expect(pg.locator('#kitPagina h1')).to_have_text('Kit Prensa Francesa')
     expect(pg.locator('#kitPagina .moagem.on')).to_have_text('Grossa')
     expect(pg.locator('#painel')).to_be_hidden(); expect(pg.locator('#barra')).to_be_hidden()
@@ -172,6 +183,13 @@ with sync_playwright() as p:
     pg.click('.etapa[data-ir="1"]'); expect(pg.locator('#kitPagina h1')).to_be_visible()
     pg.click('.voltar-vitrine'); expect(pg.locator('.capa')).to_be_visible()
     expect(pg.locator('[data-n-kit]').first).to_have_text('1')
+    # entrou direto pelo endereço do kit (sem passar pela vitrine): ao continuar, a moagem é pedida
+    pg.goto(LOJA + '/#kit/kit-coado'); expect(pg.locator('#kitPagina h1')).to_have_text('Kit Coado')
+    pg.click('#kitPagina [data-avancar]')
+    expect(pg.locator('#folhaMoagem')).to_be_visible(); expect(pg.locator('#t2')).to_be_hidden()
+    for b in pg.locator('#folhaCafes .folha-opcoes').all(): b.locator('.folha-opcao:has-text("Fina")').click()
+    pg.click('#folhaSeguir')
+    expect(pg.locator('#t2')).to_be_visible()
     ctx.close(); nav.close()
 
 print('avisos do navegador:', erros if erros else 'nenhum')

@@ -195,7 +195,7 @@ function renderFaq() {
     ? 'No site, você paga no carrinho da Blooming Club, com o frete calculado pelo CEP. Pelo WhatsApp, a equipe confirma o frete e combina o pagamento.'
     : 'Pelo WhatsApp: a mensagem sai pronta com o kit, a equipe confirma o frete e a entrega e combina o pagamento.';
   const perguntas = [
-    ['Em quanto tempo o kit fica pronto?', `A montagem leva até ${LOJA.entrega.diasMontagem} dias úteis. Em ${LOJA.entrega.cidadeLocal}, a entrega é agendada a partir do dia útil seguinte, de manhã (${janelaDe('manha')?.horas}) ou à tarde (${janelaDe('tarde')?.horas}). Para outras cidades, soma-se o prazo da transportadora.`],
+    ['Quando eu recebo o kit?', `Em ${LOJA.entrega.cidadeLocal}, você escolhe o dia e o período da entrega no pedido, de manhã (${janelaDe('manha')?.horas}) ou à tarde (${janelaDe('tarde')?.horas}). Também dá para retirar na Blooming. Para outras cidades, soma-se o prazo da transportadora. Com pressa, fale com a gente pelo WhatsApp e vemos o que dá para fazer.`],
     ['Posso mudar o que vem no kit?', 'Em alguns kits, sim: a página do kit mostra o que dá para tirar e o que dá para acrescentar, e o valor se ajusta na hora. Para outra combinação, fale com a gente pelo WhatsApp.'],
     ['Posso escolher a moagem?', 'Sim, a de cada café em pacote: em grãos, fina (espresso e moka), média (coado e filtro) ou grossa (prensa francesa). Os Drip Coffees já vêm moídos.'],
     ['Como eu fecho o pedido?', fechar],
@@ -412,6 +412,11 @@ function renderEtapas() {
 const enderecoKit = (id, passo = 1) => `#kit/${id}${passo > 1 ? `/${passo}` : ''}`;
 // Confere o que falta para abrir um passo. mostrar = avisa e leva ao ponto que falta.
 function podeAvancar(mostrar, alvo = s.passo + 1) {
+  const kit = acharKit(s.kitId);
+  if (alvo >= 2 && kit && cafesSemMoagem(kit).length) {
+    if (mostrar) abrirFolhaMoagem(kit, 'avancar');
+    return false;
+  }
   if (alvo >= 3) {
     if (s.cartao.ligado && !s.cartao.msg.trim()) {
       if (mostrar) { irPara(2); aviso('Escreva a mensagem do cartão ou desligue o cartão.'); $('#cartaoMsg').focus({ preventScroll: false }); }
@@ -564,6 +569,12 @@ document.addEventListener('click', e => {
     comprarDireto(direto.dataset.direto, {});
     return;   // o link segue para #kit/<id>/2
   }
+  // "Personalizar" (e a foto do cartão, que leva ao mesmo lugar): com café em pacote, a moagem vem antes, como no "Comprar"
+  const personalizar = e.target.closest('.kp-personalizar, .kp-foto');
+  if (personalizar) {
+    const kit = acharKit((personalizar.getAttribute('href') || '').replace('#kit/', ''));
+    if (kit && cafesDoKit(kit).length) { e.preventDefault(); abrirFolhaMoagem(kit, 'personalizar'); return; }
+  }
   // âncoras da vitrine: rolagem descontando o topo fixo
   const ancora = e.target.closest('.vitrine a[href^="#"], .menu a[href^="#"], .barra-vitrine a[href^="#"]');
   if (ancora && !ancora.getAttribute('href').startsWith('#kit/') && ancora.getAttribute('href').length > 1) {
@@ -571,17 +582,22 @@ document.addEventListener('click', e => {
     if (alvo) { e.preventDefault(); window.scrollTo({ top: alvo.getBoundingClientRect().top + scrollY - ($('.topo-vitrine').offsetHeight + 8), behavior: 'smooth' }); }
   }
 });
-// ---------------- Comprar sem personalizar: tela rápida da moagem ----------------
+// ---------------- Tela rápida da moagem ----------------
+// Abre no "Comprar", no "Personalizar" e ao sair da página do kit sem a moagem escolhida (Adriano, 13/12).
 // Nada vem marcado: grão ou pó errado estraga o presente, então o cliente escolhe cada café antes de seguir.
 const USO_MOAGEM = { 'Em grãos': 'Para moer na hora', Fina: 'Espresso e moka', Média: 'Coado e filtro', Grossa: 'Prensa francesa' };
 const cafesDoKit = kit => kit.itens.filter(i => i.moagem);
-const folha = { kitId: null, moagens: {} };
+const folha = { kitId: null, moagens: {}, modo: 'comprar' };   // modo: comprar | personalizar | avancar
 function comprarDireto(id, moagens) {
   s.kitId = id; s.escolha = { itens: {}, extras: {} }; s.moagens = moagens; s.qtdKits = 1;
   guardarRascunho();
 }
-function abrirFolhaMoagem(kit) {
-  folha.kitId = kit.id; folha.moagens = {};
+// Café do kit ainda sem moagem escolhida pelo cliente
+const cafesSemMoagem = kit => cafesDoKit(kit).filter(c => !moagemValida(s.moagens[c.id]));
+function abrirFolhaMoagem(kit, modo = 'comprar') {
+  folha.kitId = kit.id; folha.modo = modo;
+  folha.moagens = modo !== 'comprar' && s.kitId === kit.id
+    ? Object.fromEntries(cafesDoKit(kit).filter(c => moagemValida(s.moagens[c.id])).map(c => [c.id, s.moagens[c.id]])) : {};
   $('#folhaKit').textContent = `${kit.nome} · ${dinheiro(kit.preco)}`;
   renderFolhaMoagem();
   const d = $('#folhaMoagem');
@@ -602,7 +618,7 @@ function renderFolhaMoagem() {
   const faltam = cafes.filter(c => !folha.moagens[c.id]).length;
   const b = $('#folhaSeguir');
   b.classList.toggle('esperando', faltam > 0);
-  b.textContent = faltam === 0 ? 'Continuar: cartão e entrega' : cafes.length > 1 && faltam < cafes.length ? `Falta a moagem de ${faltam} café${faltam > 1 ? 's' : ''}` : 'Escolha a moagem';
+  b.textContent = faltam === 0 ? (folha.modo === 'personalizar' ? 'Continuar: personalizar' : 'Continuar: cartão e entrega') : cafes.length > 1 && faltam < cafes.length ? `Falta a moagem de ${faltam} café${faltam > 1 ? 's' : ''}` : 'Escolha a moagem';
 }
 function fecharFolhaMoagem() {
   const d = $('#folhaMoagem');
@@ -624,9 +640,13 @@ $('#folhaSeguir').addEventListener('click', () => {
   if (!kit) { fecharFolhaMoagem(); return; }
   const falta = cafesDoKit(kit).find(c => !folha.moagens[c.id]);
   if (falta) { $(`#folhaCafes [data-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
-  comprarDireto(kit.id, { ...folha.moagens });
   fecharFolhaMoagem();
-  location.hash = enderecoKit(kit.id, 2);
+  if (folha.modo === 'comprar') { comprarDireto(kit.id, { ...folha.moagens }); location.hash = enderecoKit(kit.id, 2); return; }
+  if (s.kitId !== kit.id) { s.kitId = kit.id; s.escolha = { itens: {}, extras: {} }; s.qtdKits = 1; s.moagens = {}; }
+  Object.assign(s.moagens, folha.moagens);
+  guardarRascunho();
+  if (folha.modo === 'personalizar') { location.hash = enderecoKit(kit.id, 1); return; }
+  renderKitPagina(); renderResumo(); irPara(2);   // avancar: saiu da página do kit sem a moagem
 });
 
 $('#painelAvancar').addEventListener('click', avancar);
