@@ -302,17 +302,64 @@ async function membroFirebase(env, token) {
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projeto}/databases/(default)/documents/membros/${encodeURIComponent(dados.sub)}`,
     { headers: { authorization: `Bearer ${token}` } });
   if (!r.ok) throw new Error('acesso não liberado');
-  if ((await r.json()).fields?.ativo?.booleanValue !== true) throw new Error('acesso não liberado');
+  const membro = (await r.json()).fields || {};
+  if (membro.ativo?.booleanValue !== true) throw new Error('acesso não liberado');
+  return { uid: dados.sub, chave: membro.chave?.stringValue || '' };
+}
+
+// Custos vindos do ERP (Adriano, 13/12/2026): a equipe digitou os custos dos produtos dos kits no ERP, cujas telas de kits
+// serão desativadas. Ao abrir o painel pelo ERP, o custo de cada item do ERP (equipes/{chave}/itens, lido com o token de quem
+// entrou, só leitura) entra no produto do painel que ainda está sem custo, achado pelo mesmo id ou, sem ele, pelo mesmo nome.
+// Custo do ERP: o da ficha (custoCalc) ou o digitado (custo), em reais; caixa soma a montagem padrão (custoMontagem), como o ERP
+// fazia na margem. Produto que já tem custo no painel não muda: o painel é o lugar do custo.
+const nomeChave = s => semAcento(String(s || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const numFs = v => Number(v?.doubleValue ?? v?.integerValue ?? (v?.stringValue ? String(v.stringValue).replace(',', '.') : 0)) || 0;
+const CATS_ERP = ['Cafés', 'Acessórios', 'Xícaras', 'Caixas'];
+export function custoItemErp(f) {
+  const base = numFs(f.custoCalc) > 0 ? numFs(f.custoCalc) : numFs(f.custo);
+  if (!(base > 0)) return 0;
+  const cat = f.categoria?.stringValue || '';
+  const caixa = !CATS_ERP.includes(cat) ? cat !== 'Drip' : cat === 'Caixas';
+  return Math.round((base + (caixa ? numFs(f.custoMontagem) : 0)) * 100);
+}
+export async function importarCustosDoErp(env, token, chave) {
+  if (!chave) return;
+  const itens = [];
+  let pagina = '';
+  for (let n = 0; n < 10; n++) {
+    const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJETO}/databases/(default)/documents/equipes/${encodeURIComponent(chave)}/itens?pageSize=300${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`;
+    const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`itens do ERP: HTTP ${r.status}`);
+    const d = await r.json();
+    for (const doc of d.documents || []) itens.push({ id: doc.name.split('/').pop(), nome: doc.fields?.nome?.stringValue || '', custo: custoItemErp(doc.fields || {}) });
+    if (!(pagina = d.nextPageToken)) break;
+  }
+  const porId = new Map(itens.filter(i => i.custo > 0).map(i => [i.id, i]));
+  const porNome = new Map(itens.filter(i => i.custo > 0).map(i => [nomeChave(i.nome), i]));
+  const semCusto = (await env.DB.prepare('SELECT id, nome FROM produtos WHERE apagado_em IS NULL AND custo = 0').all()).results;
+  const t = agora(), comandos = [], vieram = [];
+  for (const p of semCusto) {
+    const i = porId.get(p.id) || porNome.get(nomeChave(p.nome));
+    if (!i) continue;
+    comandos.push(env.DB.prepare('UPDATE produtos SET custo = ?, atualizado_em = ?, atualizado_por = ? WHERE id = ? AND custo = 0').bind(i.custo, t, 'Custos do ERP', p.id));
+    vieram.push(`${p.nome}: ${i.custo}`);
+  }
+  if (comandos.length) {
+    comandos.push(registro(env, 'Custos do ERP', 'custo do produto', `${comandos.length} produtos`, vieram.join(' · ')));
+    await env.DB.batch(comandos);
+  }
+  console.log(JSON.stringify({ evento: 'custos do ERP', itensErp: itens.length, comCusto: porId.size, produtosSemCusto: semCusto.length, preenchidos: vieram.length }));
 }
 const origensErp = env => String(env.ERP_ORIGENS || '').split(/[\s,]+/).filter(o => /^https:\/\/[^/]+$/.test(o));
 function corsErp(request, env) {
   const origem = request.headers.get('Origin');
   return origem && origensErp(env).includes(origem) ? { 'Access-Control-Allow-Origin': origem, Vary: 'Origin' } : { Vary: 'Origin' };
 }
-async function sessaoDoErp(request, env) {
+async function sessaoDoErp(request, env, ctx) {
   const cab = corsErp(request, env);
   const c = await lerJson(request, 6000);
-  try { await membroFirebase(env, c.firebaseToken); }
+  let membro;
+  try { membro = await membroFirebase(env, c.firebaseToken); }
   catch (e) { console.log(JSON.stringify({ evento: 'sessao ERP recusada', motivo: String(e.message || e) })); return json({ erro: 'Acesso não liberado.' }, 403, cab); }
   const id = aleatorio(12), segredo = aleatorio(32), t = agora();
   await env.DB.batch([
@@ -320,6 +367,7 @@ async function sessaoDoErp(request, env) {
     env.DB.prepare(`INSERT INTO aparelhos (id, segredo, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em) VALUES (?, ?, '', 'Sistema de gestão', ?, 'liberado', ?, ?, 'login do ERP', ?)`)
       .bind(id, hex(await sha256(segredo)), NAV_ERP, t, t, t),
   ]);
+  ctx.waitUntil(importarCustosDoErp(env, c.firebaseToken, membro.chave).catch(e => console.log(JSON.stringify({ evento: 'custos do ERP falharam', motivo: String(e.message || e) }))));
   return json({ url: `${new URL(request.url).origin}/painel/#erp=${id}.${segredo}`, validadeHoras: HORAS_ERP }, 201, cab);
 }
 
@@ -645,7 +693,7 @@ async function rotear(request, env, ctx) {
   if (caminho.startsWith('/api/')) {
     if (caminho === '/api/erp/sessao') {
       if (metodo === 'OPTIONS') return new Response(null, { status: 204, headers: { ...corsErp(request, env), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
-      if (metodo === 'POST') return sessaoDoErp(request, env);
+      if (metodo === 'POST') return sessaoDoErp(request, env, ctx);
     }
     if (metodo === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { ...cors(request, env), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });

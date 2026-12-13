@@ -27,6 +27,7 @@ Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais 
 - Como entra: o ERP manda `POST https://kits.cafes-a81.workers.dev/api/erp/sessao` com o corpo `{"firebaseToken": "<ID token do Firebase>"}` (no ERP: `await auth.currentUser.getIdToken()`), sem cabeçalho Authorization. O servidor confere o token (assinatura do Google, projeto `FIREBASE_PROJETO`, validade) e se a pessoa é membro ativo (`membros/{uid}.ativo`). Resposta 201: `{"url": ".../painel/#erp=<sessão>", "validadeHoras": 12}`; o ERP põe a `url` no `src` do iframe. Recusa: 403.
 - A sessão vale 12 h, vai em cada pedido no cabeçalho `X-Kits-Sessao` (num quadro de outro site o navegador não manda cookie) e fica na tabela aparelhos com navegador `ERP`, fora da lista de Ajustes. Vencida, o painel pede para abrir de novo pelo sistema.
 - Quem pode abrir num quadro e pedir sessão: `ERP_ORIGENS` (wrangler.jsonc) e o `frame-ancestors` de `servidor/publico/_headers`. Mudou um, mude o outro.
+- Custos do ERP (13/12/2026): ao abrir o painel pelo ERP, o servidor lê os itens do ERP (`equipes/{chave}/itens`, com o token de quem entrou, só leitura) e põe o custo em cada produto do painel que ainda está sem custo, pelo mesmo id ou pelo mesmo nome (`importarCustosDoErp`). Produto com custo no painel não muda: o painel é o lugar do custo.
 - Mudança no painel é feita aqui; o ERP só abre o quadro.
 
 ## Mexer e voltar atrás

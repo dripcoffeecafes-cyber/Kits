@@ -214,7 +214,7 @@ function renderKits() {
         <span class="kit-info">
           <b>${esc(k.nome)}</b>
           <span class="preco ${precoKit(k) == null ? 'sem' : ''}">${precoKit(k) == null ? 'Sem preço' : dinheiro(precoKit(k))}</span>
-          ${(c => c ? `<span class="kit-margem ${c.margem < 0 ? 'ruim' : ''}">margem ${dinheiro(c.margem)} (${pctMargem(c)})${c.semCusto ? ' · falta custo' : ''}</span>` : '')(contaKit(k))}
+          ${(c => !c ? '' : c.semCusto ? `<span class="kit-margem ruim">margem: falta o custo de ${c.semCusto} ${c.semCusto === 1 ? 'produto' : 'produtos'}</span>` : `<span class="kit-margem ${c.margem < 0 ? 'ruim' : ''}">margem ${dinheiro(c.margem)} (${pctMargem(c)})</span>`)(contaKit(k))}
           <span class="kit-meta">${k.itens.length} ${k.itens.length === 1 ? 'item' : 'itens'}${saem ? ` · ${saem} ${saem === 1 ? 'pode sair' : 'podem sair'}` : ''}${entram ? ` · ${entram} ${entram === 1 ? 'opcional' : 'opcionais'}` : ''}</span>
           ${seloKit(k)}
         </span>
@@ -283,12 +283,12 @@ function renderFaltaKit() {
     : `<div class="conta">
         <div class="resumo">
           <div><b>${dinheiro(c.preco)}</b><span>Preço na loja</span></div>
-          <div><b>${dinheiro(c.custo)}</b><span>Custo</span></div>
-          <div><b class="${c.margem < 0 ? 'margem-ruim' : 'margem-ok'}">${dinheiro(c.margem)}</b><span>Margem · ${pctMargem(c)}</span></div>
+          <div><b>${c.semCusto ? '—' : dinheiro(c.custo)}</b><span>Custo</span></div>
+          ${c.semCusto ? '<div><b class="margem-ruim">—</b><span>Margem</span></div>' : `<div><b class="${c.margem < 0 ? 'margem-ruim' : 'margem-ok'}">${dinheiro(c.margem)}</b><span>Margem · ${pctMargem(c)}</span></div>`}
         </div>
         <small>Preço: produtos ${dinheiro(c.preco - k.adicional)} + adicional ${dinheiro(k.adicional)}.</small>
         <small>Custo: produtos ${dinheiro(c.custoProdutos)} + imposto ${pct(c.imposto)} (${dinheiro(c.vImposto)}) + cartão ${pct(c.cartao)} (${dinheiro(c.vCartao)}).</small>
-        ${c.semCusto ? `<small class="atencao">${c.semCusto === 1 ? '1 produto está' : `${c.semCusto} produtos estão`} sem custo: a margem real é menor.</small>` : ''}
+        ${c.semCusto ? `<small class="atencao">Custo e margem aparecem quando todos os produtos tiverem custo: ${c.semCusto === 1 ? 'falta 1 produto' : `faltam ${c.semCusto} produtos`}.</small>` : ''}
       </div>`;
 }
 function contador(qtd, min, max, rotulo = '') {
