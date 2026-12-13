@@ -19,7 +19,7 @@ def confere(cond, texto):
 def sql(q, params=None):
     r = requests.post(DB, json={'sql': q, 'params': params or []}); r.raise_for_status(); return r.json()
 
-for t in ['kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 'limites', 'fotos']:
+for t in ['fotos_site', 'kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 'limites', 'fotos']:
     sql(f'DELETE FROM {t}')
 s = requests.Session()
 # --- acesso

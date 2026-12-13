@@ -691,11 +691,17 @@ function abrirAjuste(img) {
   $('#previaSiteNota').textContent = `Arraste a foto para posicionar. Use dois dedos ou a barra para o zoom. O que está dentro do quadro é o que vai para o site (${q.largura} × ${q.altura} px).`
     + (q.fundo === 'desfocado' ? ' Se diminuir além do quadro, a sobra fica com a própria foto desfocada.' : ' Se diminuir além do quadro, a sobra fica transparente.');
   if (!dlgFotoSite.open) abrirFolha(dlgFotoSite);
-  enquadrar(AJ.ucobre);
+  // Foto bem fora da proporção do lugar (ex.: foto em pé na capa larga do computador): preencher cortaria quase tudo,
+  // então abre com a foto inteira, no lado que o lugar pede (posicao), e a sobra com a própria foto desfocada.
+  // Na capa do computador (posicao direita), a foto em pé ocupa perto de metade da largura, à direita, para não ficar estreita.
+  const foraDaProporcao = q.fundo === 'desfocado' && AJ.ucobre / AJ.umin > 1.5;
+  enquadrar(!foraDaProporcao ? AJ.ucobre : q.posicao === 'direita' ? Math.min(AJ.ucobre, Math.max(AJ.umin, 0.46 / AJ.w)) : AJ.umin);
 }
 function enquadrar(u) {
   AJ.u = u;
-  AJ.x = (1 - AJ.w * u) / 2; AJ.y = (AJ.R - AJ.h * u) / 2;
+  const sobraX = 1 - AJ.w * u, sobraY = AJ.R - AJ.h * u, pos = AJ.quadro?.posicao;
+  AJ.x = sobraX > 0 && pos === 'direita' ? sobraX : sobraX / 2;
+  AJ.y = sobraY > 0 && pos === 'cima' ? 0 : sobraY / 2;
   desenharAjuste();
 }
 function limitar() {
@@ -788,7 +794,7 @@ $('#enviarFotoSite').addEventListener('click', async e => {
   botao.disabled = false; botao.textContent = 'Usar esta';
 });
 function pedirFotoSite(lugar) {
-  pedirFoto({ titulo: lugar.nome, largura: lugar.largura, altura: lugar.altura, fundo: 'desfocado', escurecer: lugar.escurecer, enviar: async (blob, largura, altura) => {
+  pedirFoto({ titulo: lugar.nome, largura: lugar.largura, altura: lugar.altura, fundo: 'desfocado', escurecer: lugar.escurecer, posicao: lugar.posicao, enviar: async (blob, largura, altura) => {
     const f = await api('POST', 'fotos', blob, { 'Content-Type': blob.type, 'X-Largura': String(largura), 'X-Altura': String(altura) });
     await api('PUT', `site/${lugar.id}`, { foto: f.id });
     await carregar();
