@@ -1023,7 +1023,7 @@ function montarCatalogo(comPreco) {
   };
   const paginasKits = emGrupos(kits, 2).map(g => `<section class="cat-pag cat-kits">${g.map(kitHtml).join('')}${rodape(++n)}</section>`).join('');
   const paginasExtras = emGrupos(extras, 12).map((g, i) => `<section class="cat-pag cat-extras">
-      ${i === 0 ? `<h2 class="cat-titulo">Deixe do seu jeito</h2><p class="cat-intro">Nos kits personalizáveis, estes itens podem sair ou entrar${comPreco ? ', e o valor do kit se ajusta' : ''}.</p>` : ''}
+      ${i === 0 ? `<h2 class="cat-cabeca">Deixe do seu jeito</h2><p class="cat-intro">Nos kits personalizáveis, estes itens podem sair ou entrar${comPreco ? ', e o valor do kit se ajusta' : ''}.</p>` : ''}
       <div class="cat-grade">${g.map(p => `<div class="cat-item">
         ${p.fotoUrl ? `<img src="${esc(p.fotoUrl)}" alt="">` : `<span class="cat-sem-foto">${esc(p.nome.charAt(0))}</span>`}
         <b>${esc(p.nome)}</b>${comPreco ? `<small>${dinheiro(p.preco)}</small>` : ''}

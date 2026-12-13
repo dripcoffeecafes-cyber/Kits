@@ -322,7 +322,7 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-texto { font-size: 10.5pt; line-height: 1.5; color: #555; margin: 0 0 4mm; }
 .cat-kit-info ul { list-style: none; padding: 0; margin: 0; font-size: 11pt; line-height: 1.7; border-top: 1px solid #ddd; padding-top: 3mm; }
 .cat-selo { display: inline-block; margin-top: 5mm; font-size: 9pt; letter-spacing: .04em; border: 1px solid #1f1c1d; border-radius: 99px; padding: 1.5mm 4mm; }
-.cat-titulo { font: 600 26pt var(--serif); margin: 0 0 2mm; text-transform: none; letter-spacing: 0; color: #1f1c1d; }
+.cat-cabeca { font: 600 26pt var(--serif); margin: 0 0 2mm; }
 .cat-intro { font-size: 11pt; color: #555; margin: 0 0 8mm; }
 .cat-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8mm 6mm; }
 .cat-item { display: flex; flex-direction: column; gap: 1.5mm; font-size: 10pt; line-height: 1.35; }
