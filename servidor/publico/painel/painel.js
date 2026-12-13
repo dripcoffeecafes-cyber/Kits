@@ -1006,7 +1006,7 @@ function montarCatalogo(comPreco) {
         <p>Cafés especiais de origem única, microlotes acima de 85 pontos do Sul de Minas e da Região Vulcânica, com xícaras e acessórios para presentear.</p>
         <p class="cat-mes">${esc(mes.charAt(0).toUpperCase() + mes.slice(1))}${comPreco ? '' : ' · valores sob consulta'}</p>
       </div>
-      <div class="cat-contato"><b>Peça pelo WhatsApp ${CAT_WHATS}</b><span>ou monte o seu em ${CAT_SITE}</span></div>
+      <div class="cat-contato"><b>Peça pelo WhatsApp ${CAT_WHATS}</b><span>ou escolha e personalize o seu em ${CAT_SITE}</span></div>
     </section>`;
   const kitHtml = k => {
     const personalizavel = k.itens.some(i => i.retiravel) || k.opcionais.some(o => produto(o.produto)?.preco > 0);
