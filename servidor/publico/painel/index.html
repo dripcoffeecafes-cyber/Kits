@@ -121,7 +121,7 @@
             <select name="moagem"></select>
           </label>
         </div>
-        <p class="muted" id="kitPrecoLoja"></p>
+        <div id="kitConta"></div>
         <label class="troca">
           <input type="checkbox" name="naLoja">
           <span class="trilho" aria-hidden="true"></span>
@@ -177,7 +177,10 @@
             <span class="com-prefixo"><i>R$</i><input name="preco" inputmode="decimal" placeholder="0,00" autocomplete="off"></span>
           </label>
         </div>
-        <p class="muted">O preço avulso vale quando o cliente inclui ou retira este produto de um kit. Sem preço, o produto só aparece na lista do que vem no kit.</p>
+        <label class="campo"><span>Custo (só no painel)</span>
+          <span class="com-prefixo"><i>R$</i><input name="custo" inputmode="decimal" placeholder="0,00" autocomplete="off"></span>
+        </label>
+        <p class="muted">O preço avulso forma o preço dos kits e é o que sai ou entra quando o cliente retira ou inclui este produto. O custo serve só para a margem dos kits: o cliente nunca vê.</p>
         <label class="troca" id="produtoMoagemLinha">
           <input type="checkbox" name="moagem">
           <span class="trilho" aria-hidden="true"></span>

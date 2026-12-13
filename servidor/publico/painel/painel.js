@@ -6,6 +6,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const dinheiro = centavos => brl.format((Number(centavos) || 0) / 100);
 const campoPreco = centavos => (centavos ? (centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+// Percentual guardado em centésimos de ponto (390 = 3,90%)
+const campoPct = v => (v ? (v / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '');
 // "189,90", "189.9", "1.234,56" ou "1234" viram centavos
 function lerPreco(txt) {
   const s = String(txt ?? '').replace(/[^\d.,]/g, '');
@@ -173,6 +175,19 @@ function precoKit(k) {
   if (!ls.length || ls.some(l => !l.preco)) return null;
   return (k.adicional || 0) + ls.reduce((t, l) => t + l.qtd * l.preco, 0);
 }
+// Margem do kit: preço na loja menos o custo dos produtos e as taxas sobre a venda (imposto e cartão, em Ajustes)
+const pct = v => `${(v / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+function contaKit(k) {
+  const preco = precoKit(k);
+  if (preco == null) return null;
+  const tx = E.dados.taxas || {}, imposto = tx.imposto || 0, cartao = tx.cartao || 0;
+  const custoProdutos = k.itens.reduce((t, i) => t + i.qtd * (produto(i.produto)?.custo || 0), 0);
+  const semCusto = k.itens.filter(i => !produto(i.produto)?.custo).length;
+  const vImposto = Math.round(preco * imposto / 10000), vCartao = Math.round(preco * cartao / 10000);
+  const custo = custoProdutos + vImposto + vCartao, margem = preco - custo;
+  return { preco, custoProdutos, semCusto, imposto, cartao, vImposto, vCartao, custo, margem, margemPct: preco ? margem / preco : 0 };
+}
+const pctMargem = c => `${(c.margemPct * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 function faltaNoKit(k) {
   const falta = [];
   if (!k.foto) falta.push('a foto');
@@ -199,6 +214,7 @@ function renderKits() {
         <span class="kit-info">
           <b>${esc(k.nome)}</b>
           <span class="preco ${precoKit(k) == null ? 'sem' : ''}">${precoKit(k) == null ? 'Sem preço' : dinheiro(precoKit(k))}</span>
+          ${(c => c ? `<span class="kit-margem ${c.margem < 0 ? 'ruim' : ''}">margem ${dinheiro(c.margem)} (${pctMargem(c)})${c.semCusto ? ' · falta custo' : ''}</span>` : '')(contaKit(k))}
           <span class="kit-meta">${k.itens.length} ${k.itens.length === 1 ? 'item' : 'itens'}${saem ? ` · ${saem} ${saem === 1 ? 'pode sair' : 'podem sair'}` : ''}${entram ? ` · ${entram} ${entram === 1 ? 'opcional' : 'opcionais'}` : ''}</span>
           ${seloKit(k)}
         </span>
@@ -261,10 +277,19 @@ function renderFaltaKit() {
   const el = $('#kitFalta');
   el.classList.toggle('atencao', falta.length > 0);
   el.textContent = falta.length ? `Só aparece quando tiver ${falta.join(' e ')}.` : 'Com foto e preço avulso em todos os produtos, o kit entra na loja ao salvar.';
-  const total = precoKit(k), soma = total == null ? null : total - k.adicional;
-  $('#kitPrecoLoja').innerHTML = total == null
-    ? 'Preço na loja: aparece quando todos os produtos do kit tiverem preço avulso.'
-    : `Preço na loja: <b>${dinheiro(total)}</b> (produtos ${dinheiro(soma)} + adicional ${dinheiro(k.adicional)})`;
+  const c = contaKit(k);
+  $('#kitConta').innerHTML = !c
+    ? '<p class="muted">Preço, custo e margem aparecem quando todos os produtos do kit tiverem preço avulso.</p>'
+    : `<div class="conta">
+        <div class="resumo">
+          <div><b>${dinheiro(c.preco)}</b><span>Preço na loja</span></div>
+          <div><b>${dinheiro(c.custo)}</b><span>Custo</span></div>
+          <div><b class="${c.margem < 0 ? 'margem-ruim' : 'margem-ok'}">${dinheiro(c.margem)}</b><span>Margem · ${pctMargem(c)}</span></div>
+        </div>
+        <small>Preço: produtos ${dinheiro(c.preco - k.adicional)} + adicional ${dinheiro(k.adicional)}.</small>
+        <small>Custo: produtos ${dinheiro(c.custoProdutos)} + imposto ${pct(c.imposto)} (${dinheiro(c.vImposto)}) + cartão ${pct(c.cartao)} (${dinheiro(c.vCartao)}).</small>
+        ${c.semCusto ? `<small class="atencao">${c.semCusto === 1 ? '1 produto está' : `${c.semCusto} produtos estão`} sem custo: a margem real é menor.</small>` : ''}
+      </div>`;
 }
 function contador(qtd, min, max, rotulo = '') {
   return `<span class="contador">${rotulo ? `<small>${esc(rotulo)}</small>` : ''}
@@ -273,7 +298,7 @@ function contador(qtd, min, max, rotulo = '') {
     <button type="button" data-passo="1" aria-label="Mais um" ${qtd >= max ? 'disabled' : ''}>+</button></span>`;
 }
 function renderLinhasKit() {
-  if ($('#kitPrecoLoja')) renderFaltaKit();
+  if ($('#kitConta')) renderFaltaKit();
   $('#kitItens').innerHTML = E.kit.itens.map(i => {
     const p = produto(i.produto);
     if (!p) return '';
@@ -450,7 +475,7 @@ function renderProdutos() {
       return `<li data-id="${esc(p.id)}">
         <button type="button" class="prod-abrir" data-acao="abrir-produto">
           ${mini(p.fotoUrl, p.nome)}
-          <span class="linha-nome">${esc(p.nome)}<small>${uso ? `em ${uso} ${uso === 1 ? 'kit' : 'kits'}` : 'fora dos kits'}</small></span>
+          <span class="linha-nome">${esc(p.nome)}<small>${uso ? `em ${uso} ${uso === 1 ? 'kit' : 'kits'}` : 'fora dos kits'} · ${p.custo ? `custo ${dinheiro(p.custo)}` : 'sem custo'}</small></span>
         </button>
         <label class="preco-rapido ${p.preco ? '' : 'sem'}"><i>R$</i><input inputmode="decimal" autocomplete="off" value="${campoPreco(p.preco)}" placeholder="0,00" aria-label="Preço avulso de ${esc(p.nome)}"></label>
       </li>`; }).join('')}</ul>`;
@@ -492,6 +517,7 @@ function abrirProduto(p, { paraOKit = false } = {}) {
   formProduto.categoria.innerHTML = E.dados.categorias.map(c => `<option>${esc(c)}</option>`).join('');
   formProduto.categoria.value = p?.categoria || 'Cafés';
   formProduto.preco.value = campoPreco(p?.preco);
+  formProduto.custo.value = campoPreco(p?.custo);
   formProduto.moagem.checked = p ? p.moagem : true;
   formProduto.moagem.dataset.tocado = p ? '1' : '';
   $('#erroProduto').textContent = '';
@@ -521,7 +547,7 @@ formProduto.addEventListener('submit', async e => {
   if (!nome) { erro.textContent = 'Digite o nome do produto.'; formProduto.nome.focus(); return; }
   const cafe = formProduto.categoria.value === 'Cafés';
   const id = E.produto.id || novoId();
-  const corpo = { nome, categoria: formProduto.categoria.value, preco: lerPreco(formProduto.preco.value), foto: E.produto.foto || null, moagem: cafe && formProduto.moagem.checked };
+  const corpo = { nome, categoria: formProduto.categoria.value, preco: lerPreco(formProduto.preco.value), custo: lerPreco(formProduto.custo.value), foto: E.produto.foto || null, moagem: cafe && formProduto.moagem.checked };
   const botao = $('#salvarProduto');
   botao.disabled = true;
   try {
@@ -861,6 +887,15 @@ function renderAjustes() {
         </li>`).join('')}</ul>
     </section>` : ''}
     <section class="bloco">
+      <h3>Margem dos kits</h3>
+      <p class="muted">Descontados do preço de venda de cada kit para mostrar a margem na montagem. O cliente nunca vê.</p>
+      <form id="formTaxas" class="taxas" novalidate>
+        <label class="campo"><span>Imposto</span><span class="com-prefixo"><input name="imposto" inputmode="decimal" autocomplete="off" value="${campoPct(E.dados.taxas?.imposto)}" placeholder="0"><i>%</i></span></label>
+        <label class="campo"><span>Taxa do cartão</span><span class="com-prefixo"><input name="cartao" inputmode="decimal" autocomplete="off" value="${campoPct(E.dados.taxas?.cartao)}" placeholder="0"><i>%</i></span></label>
+        <button type="submit" class="btn btn-p" style="grid-column: 1 / -1; justify-self: start">Salvar taxas</button>
+      </form>
+    </section>
+    <section class="bloco">
       <h3>Aparelhos com acesso</h3>
       <p class="muted">O painel não usa senha: cada aparelho pede acesso uma vez e alguém já liberado aprova. Aparelho parado por 120 dias pede de novo.</p>
       <ul class="linhas">${liberados.map(a => `
@@ -875,6 +910,15 @@ function renderAjustes() {
       <button type="button" class="btn-texto perigo" data-acao="sair">Sair deste aparelho</button>
     </section>`;
 }
+$('#abaAjustes').addEventListener('submit', async e => {
+  if (e.target.id !== 'formTaxas') return;
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api('PUT', 'taxas', { imposto: lerPreco(f.imposto.value), cartao: lerPreco(f.cartao.value) });
+    await carregar(); aviso('Taxas salvas. A margem dos kits já usa os valores novos.');
+  } catch (err) { falhou(err); }
+});
 $('#abaAjustes').addEventListener('click', async e => {
   const alvo = e.target.closest('[data-acao]');
   if (!alvo) return;

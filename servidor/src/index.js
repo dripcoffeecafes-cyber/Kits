@@ -330,14 +330,15 @@ const sessao = a => (!a || a.situacao === 'bloqueado' ? { situacao: 'sem' }
 // ---------------- Painel: dados ----------------
 async function dadosDoPainel(request, env, aparelho) {
   const base = new URL(request.url).origin;
-  const [rp, rk, ri, rped, rap] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, nome, categoria, preco, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
+  const [rp, rk, ri, rped, rap, raj] = await env.DB.batch([
+    env.DB.prepare(`SELECT id, nome, categoria, preco, custo, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
     env.DB.prepare(
       `SELECT k.id, k.nome, k.texto, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
          FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
     env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
     env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
     env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
+    env.DB.prepare(`SELECT chave, valor FROM ajustes`),
   ]);
   const porKit = new Map();
   for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
@@ -350,7 +351,8 @@ async function dadosDoPainel(request, env, aparelho) {
     aparelho: { id: aparelho.id, nome: aparelho.nome },
     categorias: CATEGORIAS,
     moagens: MOAGENS,
-    produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, categoria: p.categoria, preco: p.preco, foto: p.foto || '', fotoUrl: fotoDoProduto(env, base, p), moagem: !!p.moagem })),
+    taxas: Object.fromEntries(raj.results.map(a => [a.chave, a.valor])),
+    produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, categoria: p.categoria, preco: p.preco, custo: p.custo, foto: p.foto || '', fotoUrl: fotoDoProduto(env, base, p), moagem: !!p.moagem })),
     kits: rk.results.map(k => {
       const ls = porKit.get(k.id) || [];
       return {
@@ -399,28 +401,46 @@ async function conferirFoto(env, id) {
   return id;
 }
 
+// ---------------- Painel: imposto e taxa do cartão (margem dos kits) ----------------
+// Em centésimos de ponto percentual (390 = 3,90%). Só o painel usa, para mostrar a margem.
+async function salvarTaxas(request, env, aparelho) {
+  const c = await lerJson(request);
+  const t = agora(), comandos = [];
+  for (const [chave, nome] of [['imposto', 'imposto'], ['cartao', 'taxa do cartão']]) {
+    if (!Object.prototype.hasOwnProperty.call(c, chave)) continue;
+    const valor = inteiro(c[chave], 0, 5000, 0);
+    comandos.push(env.DB.prepare('INSERT INTO ajustes (chave, valor, atualizado_em, atualizado_por) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(chave) DO UPDATE SET valor = ?2, atualizado_em = ?3, atualizado_por = ?4')
+      .bind(chave, valor, t, aparelho.nome), registro(env, aparelho.nome, nome, 'margem dos kits', `${valor / 100}%`));
+  }
+  if (!comandos.length) throw new Recusa(400, 'Nada para salvar.');
+  await env.DB.batch(comandos);
+  return json({ ok: true });
+}
+
 // ---------------- Painel: produtos ----------------
 async function salvarProduto(request, env, ctx, aparelho, id) {
   if (!ID_PRODUTO.test(id)) throw new Recusa(400, 'Produto inválido.');
   const c = await lerJson(request);
-  const antigo = await env.DB.prepare('SELECT id, nome, categoria, preco, foto, moagem, apagado_em FROM produtos WHERE id = ?').bind(id).first();
+  const antigo = await env.DB.prepare('SELECT id, nome, categoria, preco, custo, foto, moagem, apagado_em FROM produtos WHERE id = ?').bind(id).first();
   const tem = campo => Object.prototype.hasOwnProperty.call(c, campo);
   const nome = tem('nome') ? texto(c.nome, 80) : antigo?.nome || '';
   if (!nome) throw new Recusa(400, 'Digite o nome do produto.');
   const categoria = tem('categoria') ? c.categoria : antigo?.categoria;
   if (!CATEGORIAS.includes(categoria)) throw new Recusa(400, 'Escolha a categoria.');
   const preco = tem('preco') ? inteiro(c.preco, 0, 10_000_000, 0) : antigo?.preco || 0;
+  const custo = tem('custo') ? inteiro(c.custo, 0, 10_000_000, 0) : antigo?.custo || 0;
   const fotoId = tem('foto') ? await conferirFoto(env, c.foto) : antigo?.foto || null;
   const moagem = (tem('moagem') ? !!c.moagem : !!antigo?.moagem) ? 1 : 0;
   const t = agora();
   const comandos = [antigo
-    ? env.DB.prepare('UPDATE produtos SET nome = ?, categoria = ?, preco = ?, foto = ?, moagem = ?, apagado_em = NULL, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
-      .bind(nome, categoria, preco, fotoId, moagem, t, aparelho.nome, id)
-    : env.DB.prepare('INSERT INTO produtos (id, nome, categoria, preco, foto, moagem, criado_em, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, nome, categoria, preco, fotoId, moagem, t, t, aparelho.nome)];
+    ? env.DB.prepare('UPDATE produtos SET nome = ?, categoria = ?, preco = ?, custo = ?, foto = ?, moagem = ?, apagado_em = NULL, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
+      .bind(nome, categoria, preco, custo, fotoId, moagem, t, aparelho.nome, id)
+    : env.DB.prepare('INSERT INTO produtos (id, nome, categoria, preco, custo, foto, moagem, criado_em, atualizado_em, atualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, nome, categoria, preco, custo, fotoId, moagem, t, t, aparelho.nome)];
   if (!antigo) comandos.push(registro(env, aparelho.nome, 'produto novo', nome, `preço ${preco}`));
   else if (antigo.preco !== preco) comandos.push(registro(env, aparelho.nome, 'preço do produto', nome, `${antigo.preco} > ${preco}`));
   else if (antigo.nome !== nome) comandos.push(registro(env, aparelho.nome, 'nome do produto', nome, `era ${antigo.nome}`));
+  if (antigo && antigo.custo !== custo) comandos.push(registro(env, aparelho.nome, 'custo do produto', nome, `${antigo.custo} > ${custo}`));
   await env.DB.batch(comandos);
   if (antigo && antigo.foto !== fotoId) ctx.waitUntil(limparFotos(env).run());
   return json({ ok: true });
@@ -542,6 +562,7 @@ async function painel(request, env, ctx, rota, metodo) {
   if (rota === 'fotos' && metodo === 'POST') return receberFoto(request, env);
   if (rota === 'kits' && metodo === 'POST') return salvarKit(request, env, ctx, aparelho, null);
   if (rota === 'kits/ordem' && metodo === 'POST') return ordenarKits(request, env);
+  if (rota === 'taxas' && metodo === 'PUT') return salvarTaxas(request, env, aparelho);
   if (rota === 'sair' && metodo === 'POST') {
     await env.DB.prepare(`UPDATE aparelhos SET situacao = 'bloqueado' WHERE id = ?`).bind(aparelho.id).run();
     return json({ ok: true }, 200, { 'Set-Cookie': cookieAparelho(request, '') });

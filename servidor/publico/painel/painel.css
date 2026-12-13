@@ -272,3 +272,18 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .ajuste-zoom { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-size: 14px; color: var(--ink-2); }
 .ajuste-zoom input { flex: 1; accent-color: var(--ink); height: 32px; }
 .ajuste-botoes { margin-bottom: 10px; }
+
+/* Conta do kit: preço na loja, custo e margem */
+.conta { margin: 4px 0 16px; }
+.conta .resumo { margin-bottom: 6px; }
+.conta .resumo b.margem-ok { color: var(--ink); }
+.conta .resumo b.margem-ruim { color: var(--vermelho); }
+.conta .resumo div:first-child { background: var(--ink); color: var(--bg); }
+.conta .resumo div:first-child span { color: var(--bg); opacity: .8; }
+.conta small { display: block; color: var(--ink-2); font-size: 12.500px; line-height: 1.5; }
+.conta small.atencao { color: var(--mel); }
+.kit-margem { font-size: 12.500px; color: var(--ink-2); }
+.kit-margem.ruim { color: var(--vermelho); }
+.taxas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.conta .resumo b { font-size: 19px; white-space: nowrap; }
+.conta .resumo div { padding: 12px 10px; min-width: 0; }

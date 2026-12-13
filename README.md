@@ -5,6 +5,7 @@ Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais 
 ## Como funciona
 - **Kits prontos**: cada kit tem a foto principal e o adicional de serviço que o Adriano define. O cliente escolhe o kit, pode retirar ou incluir só o que o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp.
 - **Preço** (desde 13/12/2026): o preço do kit é a soma do preço avulso dos itens (quantidade × preço) mais o adicional de serviço do kit, que o cliente não vê separado. Retirar um item desconta o preço avulso dele; incluir um opcional soma o preço avulso. Produto sem preço avulso tira o kit da loja. A conta está em `regras.js` (`precoDoKit` e `valorDoKit`), um arquivo só para a loja e para o servidor.
+- **Margem** (só no painel, desde 13/12/2026): preço na loja menos o custo dos produtos (campo custo de cada produto) e as taxas sobre a venda (imposto e cartão, em Ajustes, tabela `ajustes`). Custo e taxas nunca saem no catálogo.
 - **Painel dos kits** (https://kits.cafes-a81.workers.dev/painel/): onde a equipe cadastra kits, produtos, fotos e preços, troca as fotos da vitrine (aba Site) e vê os pedidos. Sem senha: cada aparelho pede acesso uma vez e alguém já liberado aprova pelo código, em Ajustes. O primeiro aparelho, ou quando nenhum liberado está à mão, é liberado pelo Claude direto no banco, com o código que o Adriano manda no chat.
 
 ## O que tem aqui

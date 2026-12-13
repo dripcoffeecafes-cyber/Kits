@@ -66,6 +66,13 @@ confere(produto('xic', foto='f' * 24).status_code == 400, 'foto inexistente')
 confere(produto('xic', preco=4290).status_code == 200, 'muda só o preço')
 d = s.get(f'{BASE}/painel/api/dados').json()
 x = next(p for p in d['produtos'] if p['id'] == P['xic'])
+confere(produto('xic', custo=1777).ok and next(p for p in s.get(f'{BASE}/painel/api/dados').json()['produtos'] if p['id'] == P['xic'])['custo'] == 1777, 'custo do produto gravado')
+d = s.get(f'{BASE}/painel/api/dados').json()
+x = next(p for p in d['produtos'] if p['id'] == P['xic'])
+confere(d['taxas'] == {'imposto': 500, 'cartao': 390}, f"taxas padrão: {d['taxas']}")
+confere(s.put(f'{BASE}/painel/api/taxas', json={'imposto': 600, 'cartao': 420}, headers=H).ok and s.get(f'{BASE}/painel/api/dados').json()['taxas'] == {'imposto': 600, 'cartao': 420}, 'muda as taxas')
+confere(s.put(f'{BASE}/painel/api/taxas', json={'imposto': 500, 'cartao': 390}, headers=H).ok, 'volta as taxas')
+confere(requests.put(f'{BASE}/painel/api/taxas', json={'imposto': 0}, headers=H).status_code in (401, 403), 'taxas sem acesso: recusa')
 confere(x['preco'] == 4290 and x['nome'] == 'Xícara de cerâmica' and x['foto'] == foto_prod and x['fotoUrl'].endswith(foto_prod), 'preço muda e o resto fica')
 
 # --- kits
@@ -94,6 +101,7 @@ confere('2000' not in json.dumps(k), 'adicional não vaza no catálogo')
 confere(k['moagem'] == 'Moagem Média (Coado, Filtro)', 'moagem padrão')
 texto = json.dumps(c.json())
 confere('5990' not in texto, 'preço de item fixo não vaza no catálogo')
+confere('custo' not in texto and '1777' not in texto, 'custo não vaza no catálogo')
 
 # --- pedido
 pedido = {'kit': kid, 'escolha': {'itens': {P['xic']: 1, P['prensa']: 0, P['cafe']: 0}, 'extras': {P['drip']: 2, P['caixa']: 5}},
