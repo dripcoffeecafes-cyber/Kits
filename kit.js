@@ -444,7 +444,13 @@ function irPara(passo) {
 }
 function avancar() {
   if (!podeAvancar(true)) return;
-  irPara(s.passo + 1);
+  irParaOuOferta(s.passo + 1);
+}
+// A janela "Quer incluir?" abre ao ir para a revisão do pedido (Adriano, 14/12), uma vez por pedido
+let destinoOferta = 3;
+function irParaOuOferta(passo) {
+  if (passo === TOTAL_PASSOS && s.passo < passo && !s.ofertaVista && candidatosOferta().length) { destinoOferta = passo; abrirOferta(); return; }
+  irPara(passo);
 }
 function mostrarModo(modo) {
   s.modo = modo;
@@ -543,7 +549,7 @@ document.addEventListener('click', e => {
   if (ir && s.modo === 'kit') {
     const n = Number(ir.dataset.ir);
     if (n > s.passo && !podeAvancar(true, n)) return;
-    irPara(n);
+    irParaOuOferta(n);
     return;
   }
   const moagem = e.target.closest('[data-moagem]');
@@ -814,8 +820,6 @@ form.addEventListener('submit', async e => {
   if (!nome) { erro.textContent = 'Digite o seu nome.'; form.nome.focus(); return; }
   if (contato.replace(/\D/g, '').length < 10) { erro.textContent = 'Digite o seu WhatsApp com DDD.'; form.contato.focus(); return; }
   const obs = form.obs.value.trim().slice(0, 400);
-  // Janela "Quer incluir?" (ligada no painel): aparece uma vez por pedido, antes de mandar para o WhatsApp
-  if (!s.ofertaVista && candidatosOferta().length) { abrirOferta(); return; }
 
   const botao = $('#enviar');
   s.enviando = true; botao.disabled = true; botao.textContent = 'Enviando…';
@@ -925,8 +929,7 @@ function renderOferta() {
   const b = $('#ofertaSeguir');
   b.hidden = !incluiu;
   b.classList.toggle('esperando', falta > 0);
-  b.classList.toggle('pilula-whats', !falta);
-  b.textContent = falta ? 'Escolha a moagem do café' : `Incluir e pedir pelo WhatsApp`;
+  b.textContent = falta ? 'Escolha a moagem do café' : 'Incluir e revisar o pedido';
   $('#ofertaNao').hidden = incluiu;
 }
 $('#folhaOferta').addEventListener('click', e => {
@@ -948,11 +951,11 @@ $('#folhaOferta').addEventListener('click', e => {
   }
 });
 $('#folhaOferta').addEventListener('cancel', e => { e.preventDefault(); fecharOferta(); });   // Esc
-$('#ofertaNao').addEventListener('click', () => { fecharOferta(); form.requestSubmit(); });
+$('#ofertaNao').addEventListener('click', () => { fecharOferta(); irPara(destinoOferta); });
 $('#ofertaSeguir').addEventListener('click', () => {
   const falta = ofertaSemMoagem()[0];
   if (falta) { $(`#ofertaItens [data-oferta-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
-  fecharOferta(); form.requestSubmit();
+  fecharOferta(); irPara(destinoOferta);
 });
 
 // ---------------- Catálogo ----------------
