@@ -248,7 +248,7 @@ function renderKitPagina() {
       ${miniatura(o.foto, o.nome, 'kl-foto')}
       <div class="kl-corpo">
         <span class="kl-nome">${esc(o.nome)}</span>
-        <small class="kl-nota">+ ${dinheiro(o.preco)}${o.max > 1 ? ' por unidade' : ''}</small>
+        <small class="kl-nota">+ ${dinheiro(o.preco)} por unidade</small>
         ${q && o.moagem ? moagens(o.id) : ''}
       </div>
       ${q ? contador('extra', o.id, q, 0, o.max, o.nome) : `<button type="button" class="kl-mais" data-extra="${esc(o.id)}" data-delta="1" aria-label="Acrescentar ${esc(o.nome)}">+</button>`}
