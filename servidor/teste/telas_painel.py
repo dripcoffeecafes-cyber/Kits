@@ -126,7 +126,8 @@ with sync_playwright() as p:
     pg.locator('#kitItens li', has_text='Xícara').locator('input[type=checkbox]').check()
     expect(pg.locator('#kitItens li', has_text='Xícara')).to_contain_text('desconta R$')
     add('opcional', 'Prensa Francesa'); add('opcional', 'Xícara de cerâmica')
-    pg.locator('#kitOpcionais li', has_text='Xícara').locator('[data-passo="1"]').click()
+    # opcional sem limite (13/12): não tem mais o contador "até"
+    assert pg.locator('#kitOpcionais li', has_text='Xícara').locator('[data-passo]').count() == 0
     expect(pg.locator('#kitConta .resumo div').first).to_contain_text('223,70')
     expect(pg.locator('#kitConta')).to_contain_text('produtos R$ 213,70 + adicional R$ 10,00')
     # sem custo cadastrado: custo = só imposto 5% (11,19) + cartão 3,9% (8,72)

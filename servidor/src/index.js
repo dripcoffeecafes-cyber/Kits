@@ -4,7 +4,7 @@
 //   /painel/api/...   Painel dos kits: só aparelhos liberados
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
-import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS } from '../../regras.js';
+import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM } from '../../regras.js';
 import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
@@ -132,7 +132,7 @@ async function kitsPublicos(env, base, soId = null) {
         return { id: l.id, nome: l.nome, qtd: l.qtd, moagem: !!l.moagem, foto: fotoDoProduto(env, base, l), retiravel, ...(retiravel ? { preco: l.preco } : {}) };
       }),
       opcionais: ls.filter(l => l.tipo === 'opcional' && l.preco > 0).map(l => (
-        { id: l.id, nome: l.nome, max: l.qtd, preco: l.preco, moagem: !!l.moagem, foto: fotoDoProduto(env, base, l) })),
+        { id: l.id, nome: l.nome, max: MAX_POR_ITEM, preco: l.preco, moagem: !!l.moagem, foto: fotoDoProduto(env, base, l) })),
     };
   }).filter(Boolean);
 }

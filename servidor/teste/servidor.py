@@ -96,7 +96,7 @@ it = {i['id']: i for i in k['itens']}
 confere(it[P['xic']]['retiravel'] and it[P['xic']]['preco'] == 4290, 'xícara pode sair e mostra o preço')
 confere(it[P['prensa']]['retiravel'] and it[P['prensa']]['preco'] == 8990, 'prensa pode sair e mostra o preço')
 confere('preco' not in it[P['cafe']] and it[P['cafe']]['moagem'] is True, 'item fixo não mostra preço; café pede moagem')
-confere([o['id'] for o in k['opcionais']] == [P['drip'], P['caixa']] and k['opcionais'][0]['max'] == 3, 'opcionais com preço')
+confere([o['id'] for o in k['opcionais']] == [P['drip'], P['caixa']] and k['opcionais'][0]['max'] == 99, 'opcionais com preço e sem limite')
 confere('2000' not in json.dumps(k), 'adicional não vaza no catálogo')
 confere(k['moagem'] == 'Moagem Média (Coado, Filtro)', 'moagem padrão')
 texto = json.dumps(c.json())
@@ -109,7 +109,7 @@ pedido = {'kit': kid, 'escolha': {'itens': {P['xic']: 1, P['prensa']: 0, P['cafe
           'cartao': {'ligado': True, 'para': 'Ana', 'de': 'Maria', 'msg': 'Feliz Natal!\nCom carinho.'}, 'entrega': {'tipo': 'local', 'dia': '2026-12-16', 'janela': 'manha'}, 'obs': 'Portão azul', 'teste': True}
 r = requests.post(f'{BASE}/api/pedidos', json=pedido, headers={'Origin': 'https://kits.bloomingclub.com.br'})
 confere(r.status_code == 201, f'pedido aceito ({r.text})')
-VALOR = PRECO - 4290 - 8990 + 2 * 4500 + 1000
+VALOR = PRECO - 4290 - 8990 + 2 * 4500 + 5 * 1000   # opcional sem limite (13/12): as 5 caixas contam
 confere(r.json()['valorKit'] == VALOR and r.json()['total'] == 3 * VALOR, f"valor recalculado no servidor: {r.json()}")
 confere(requests.post(f'{BASE}/api/pedidos', json={**pedido, 'kit': kid2}).status_code == 409, 'kit fora da loja não aceita pedido')
 confere(requests.post(f'{BASE}/api/pedidos', json={**pedido, 'kit': ''}).status_code == 400, 'pedido sem kit')
@@ -118,7 +118,7 @@ confere(requests.post(f'{BASE}/api/pedidos', data='x' * 20000, headers={'Content
 d = s.get(f'{BASE}/painel/api/dados').json(); p = d['pedidos'][0]
 confere(p['nome'] == 'Maria Teste' and p['qtd_kits'] == 3 and p['mudou'] and p['teste'], 'pedido aparece no painel')
 nomes = [(i['nome'], i['qtd'], i['moagem'], i['extra']) for i in p['detalhe']['itens']]
-confere(nomes == [('Caixa Kraft', 2, '', False), ('Café Especial 250g', 2, 'Moagem Grossa (Prensa Francesa)', False), ('Xícara de cerâmica', 1, '', False), ('Drip Coffee (caixa)', 2, '', True)], f'itens finais: {nomes}')
+confere(nomes == [('Caixa Kraft', 6, '', False), ('Café Especial 250g', 2, 'Moagem Grossa (Prensa Francesa)', False), ('Xícara de cerâmica', 1, '', False), ('Drip Coffee (caixa)', 2, '', True)], f'itens finais: {nomes}')
 confere(p['detalhe']['retirados'] == [{'id': P['xic'], 'nome': 'Xícara de cerâmica', 'qtd': 1}, {'id': P['prensa'], 'nome': 'Prensa Francesa', 'qtd': 1}], 'retirados')
 confere(p['detalhe']['cartao']['msg'] == 'Feliz Natal!\nCom carinho.' and p['detalhe']['entrega'] == {'tipo': 'local', 'dia': '2026-12-16', 'janela': 'manha'}, 'cartão e entrega')
 r = s.patch(f"{BASE}/painel/api/pedidos/{p['id']}", json={'situacao': 'atendido'}, headers=H); confere(r.ok, 'marca atendido')

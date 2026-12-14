@@ -319,7 +319,6 @@ function renderLinhasKit() {
     return `<li class="linha-kit" data-produto="${esc(p.id)}" data-lista="opcionais">
       ${mini(p.fotoUrl, p.nome)}
       <span class="linha-nome">${esc(p.nome)}${p.preco ? `<small>soma ${dinheiro(p.preco)} por unidade</small>` : '<small class="atencao">falta o preço avulso: ainda não aparece para o cliente</small>'}</span>
-      ${contador(o.max, 1, 99, 'até')}
       <button type="button" class="tirar" data-acao="tirar-linha" aria-label="Tirar ${esc(p.nome)} dos opcionais">${ICONE_X}</button>
     </li>`;
   }).join('');

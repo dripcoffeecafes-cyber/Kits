@@ -79,7 +79,8 @@ with sync_playwright() as p:
     pg.click('#kitPagina .kl:has-text("Prensa Francesa") .kl-mais')
     pg.click('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") .kl-mais')
     pg.click('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") [data-delta="1"]')
-    expect(pg.locator('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") [data-delta="1"]')).to_be_disabled()
+    # sem limite de opcional (13/12): o + continua ativo depois de 2
+    expect(pg.locator('#kitPagina .kitpag-lista:last-of-type .kl:has-text("Café Especial") [data-delta="1"]')).to_be_enabled()
     # 21370 - 4500 - 3990 + 8990 + 2*5990 = 33850 (kit: adicional 2000 + soma dos itens)
     expect(pg.locator('#barraSub')).to_have_text('R$ 338,50 com as mudanças')
     pg.screenshot(path=f'{TELAS}/l04-kit-mudado.png', full_page=True)
