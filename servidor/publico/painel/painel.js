@@ -1082,31 +1082,22 @@ function jpeg(im, r, lado) {
 // kit.id -> { url (só a parte nítida, leve), limpa (sem faixa desfocada), inteira (a foto toda, leve, para a capa) }
 async function fotosDoCatalogo(kits) {
   const fotos = new Map();
-  await Promise.all([...kits.map(async k => {
+  await Promise.all(kits.map(async k => {
     try {
       const im = await carregarFoto(k.fotoUrl), r = parteNitida(im);
       fotos.set(k.id, { url: jpeg(im, r, 1100), limpa: r.limpa, inteira: jpeg(im, { x: 0, y: 0, w: 1, h: 1 }, 1100) });
     } catch { fotos.set(k.id, { url: k.fotoUrl, limpa: false, inteira: k.fotoUrl }); }
-  }), (async () => {
-    // Capa: uma foto só, deitada. Vem da capa do site no computador (aba Site), só a parte nítida;
-    // se ela não existir ou a parte nítida ficar estreita demais, a capa usa a foto do kit mais completo.
-    try {
-      const url = E.dados.site?.capaLarga?.url || E.dados.lugares?.find(l => l.id === 'capaLarga')?.padrao;
-      if (!url) return;
-      const im = await carregarFoto(url), r = parteNitida(im);
-      if ((im.naturalWidth * r.w) / (im.naturalHeight * r.h) >= 1.15) fotos.set(CAPA, { url: jpeg(im, r, 1800) });
-    } catch { /* fica a foto do kit */ }
-  })()]);
+  }));
   return fotos;
 }
-const CAPA = '__capa';
 function montarCatalogo(comPreco, fotos = new Map()) {
   const kits = kitsDaLoja().sort((a, b) => precoKit(a) - precoKit(b));
   const fotoDo = k => fotos.get(k.id)?.url || k.fotoUrl;
   const cookie = E.dados.produtos.find(p => /cookie/i.test(p.nome) && p.preco > 0);
-  // Capa: uma foto só (Adriano, 14/12): a da capa do site, só a parte nítida; sem ela, a do kit mais completo sem faixa.
+  // Capa (Adriano, 14/12): uma foto só, a do kit mais completo sem faixa desfocada, inteira (3:4), com a moldura dos
+  // cards, sobre uma faixa verde que avança no creme. Não há foto deitada de kit: a da capa do site é em pé com desfoque.
   const maisCompleto = [...kits].reverse().find(k => fotos.get(k.id)?.limpa) || kits[kits.length - 1];
-  const capaFoto = fotos.get(CAPA)?.url || (maisCompleto && (fotos.get(maisCompleto.id)?.inteira || maisCompleto.fotoUrl)) || '';
+  const capaFoto = maisCompleto ? (fotos.get(maisCompleto.id)?.inteira || maisCompleto.fotoUrl) : '';
   const seta = '<span aria-hidden="true">→</span>';
   const cabeca = n => `<header class="cat-cabeca"><span>Blooming Club • Kits de Presente</span><span>${n}</span></header>`;
 
@@ -1117,7 +1108,10 @@ function montarCatalogo(comPreco, fotos = new Map()) {
         <p class="cat-capa-sub">Kits com cafés especiais acima de 85 pontos, xícaras e acessórios. A gente monta, coloca o seu cartão sem custo e entrega.</p>
         <ul class="cat-capa-pilulas"><li>Cafés acima de 85 pontos</li><li>Deixe o kit do seu jeito</li><li>Cartão sem custo</li><li>Entrega agendada em Erechim</li></ul>
       </div>
-      <div class="cat-capa-foto">${capaFoto ? `<img src="${esc(capaFoto)}" alt="">` : ''}</div>
+      <div class="cat-capa-foto">
+        <div class="cat-capa-legenda"><p>Escolha o kit, deixe do seu jeito e a gente entrega.</p><a href="https://${CAT_SITE}/?${CAT_UTM}">${CAT_SITE}</a></div>
+        ${capaFoto ? `<div class="cat-capa-moldura"><img src="${esc(capaFoto)}" alt=""></div>` : ''}
+      </div>
     </section>`;
 
   const itensDoKit = k => k.itens.map(it => ({ it, p: produto(it.produto) })).filter(x => x.p)
