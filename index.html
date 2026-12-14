@@ -367,6 +367,19 @@
   </dialog>
 
   <!-- "Comprar" sem personalizar: tela rápida da moagem antes do cartão e da entrega -->
+  <!-- Janela "Quer incluir?" antes de fechar: ligada no painel (Ajustes > Janela antes de fechar) -->
+  <dialog id="folhaOferta" class="folha" aria-labelledby="ofertaTitulo">
+    <div class="folha-dentro">
+      <button type="button" class="folha-fechar" data-oferta-fechar aria-label="Fechar">×</button>
+      <p class="folha-kit" id="ofertaKit"></p>
+      <h2 id="ofertaTitulo">Quer incluir no presente?</h2>
+      <ul class="kitpag-lista oferta-lista" id="ofertaItens"></ul>
+      <div class="oferta-valores" id="ofertaValores"></div>
+      <button type="button" id="ofertaSeguir" class="pilula pilula-whats pilula-grande pilula-bloco">Pedir pelo WhatsApp</button>
+      <button type="button" id="ofertaNao" class="btn-texto oferta-nao">Não, obrigado. Seguir sem incluir</button>
+    </div>
+  </dialog>
+
   <dialog id="folhaMoagem" class="folha" aria-labelledby="folhaTitulo">
     <div class="folha-dentro">
       <button type="button" class="folha-fechar" data-folha-fechar aria-label="Fechar">×</button>

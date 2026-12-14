@@ -4,7 +4,7 @@
 // O catálogo vem do servidor dos kits (loja.js > api). A regra de preço é a de regras.js, a mesma do servidor.
 import { LOJA } from './loja.js';
 import { LUGARES, LUGAR } from './fotos-site.js';
-import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS } from './regras.js';
+import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS, comOferta } from './regras.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -22,7 +22,7 @@ const API = (() => {
 
 // ---------------- Estado ----------------
 const s = {
-  kits: [], site: {}, carregado: false, falhou: false,
+  kits: [], site: {}, oferta: [], ofertaVista: false, carregado: false, falhou: false,
   modo: 'vitrine', passo: 1,
   kitId: null, escolha: { itens: {}, extras: {} }, moagens: {},
   cartao: { ligado: false, para: '', de: '', msg: '' },
@@ -31,12 +31,14 @@ const s = {
 };
 const acharKit = id => s.kits.find(k => k.id === id) || null;
 const kitAtual = () => acharKit(s.kitId);
+// O kit com os produtos da janela "Quer incluir?" como opcionais: é com ele que a conta é feita (regras.js > comOferta)
+const kitDaConta = () => comOferta(kitAtual(), s.oferta);
 const moagemDe = (kit, id) => (moagemValida(s.moagens[id]) ? s.moagens[id] : kit.moagem);
 const moagemCurta = nome => MOAGENS.find(m => m.nome === nome)?.curto || nome;
 const personalizavel = k => k.itens.some(i => i.retiravel) || k.opcionais.length > 0;
 
 function totais() {
-  const kit = kitAtual();
+  const kit = kitDaConta();
   if (!kit) return null;
   const v = valorDoKit(kit, s.escolha);
   const itens = itensFinais(kit, v.escolha).map(l => ({ ...l, moagemNome: l.moagem ? moagemDe(kit, l.id) : '' }));
@@ -242,7 +244,7 @@ function renderKitPagina() {
       ${controle}
     </li>`;
   }).join('');
-  const extras = k.opcionais.map(o => {
+  const extras = k.opcionais.filter(o => !o.oferta || e.extras[o.id]).map(o => {
     const q = e.extras[o.id] || 0;
     return `<li class="kl ${q ? 'on' : ''}">
       ${miniatura(o.foto, o.nome, 'kl-foto')}
@@ -273,7 +275,7 @@ function renderKitPagina() {
 }
 // Muda a quantidade de um item retirável ou de um opcional e redesenha sem perder o lugar na tela
 function mudarEscolha(tipo, id, delta) {
-  const kit = kitAtual();
+  const kit = kitDaConta();
   if (!kit) return;
   const e = valorDoKit(kit, s.escolha).escolha;
   if (tipo === 'item') {
@@ -594,7 +596,7 @@ const USO_MOAGEM = { 'Em grãos': 'Para moer na hora', Fina: 'Espresso e moka', 
 const cafesDoKit = kit => kit.itens.filter(i => i.moagem);
 const folha = { kitId: null, moagens: {}, modo: 'comprar' };   // modo: comprar | personalizar | avancar
 function comprarDireto(id, moagens) {
-  s.kitId = id; s.escolha = { itens: {}, extras: {} }; s.moagens = moagens; s.qtdKits = 1;
+  s.kitId = id; s.escolha = { itens: {}, extras: {} }; s.moagens = moagens; s.qtdKits = 1; s.ofertaVista = false;
   guardarRascunho();
 }
 // Café do kit ainda sem moagem escolhida pelo cliente
@@ -647,7 +649,7 @@ $('#folhaSeguir').addEventListener('click', () => {
   if (falta) { $(`#folhaCafes [data-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
   fecharFolhaMoagem();
   if (folha.modo === 'comprar') { comprarDireto(kit.id, { ...folha.moagens }); location.hash = enderecoKit(kit.id, 2); return; }
-  if (s.kitId !== kit.id) { s.kitId = kit.id; s.escolha = { itens: {}, extras: {} }; s.qtdKits = 1; s.moagens = {}; }
+  if (s.kitId !== kit.id) { s.kitId = kit.id; s.escolha = { itens: {}, extras: {} }; s.qtdKits = 1; s.moagens = {}; s.ofertaVista = false; }
   Object.assign(s.moagens, folha.moagens);
   guardarRascunho();
   if (folha.modo === 'personalizar') { location.hash = enderecoKit(kit.id, 1); return; }
@@ -784,7 +786,7 @@ async function registrarPedido(t, nome, contato, obs) {
     kit: t.kit.id, escolha: t.escolha, qtdKits: t.n, nome, contato, obs,
     moagens: Object.fromEntries(t.itens.filter(l => l.moagemNome).map(l => [l.id, l.moagemNome])),
     cartao: s.cartao.ligado ? { ligado: true, para: s.cartao.para.trim(), de: s.cartao.de.trim(), msg: s.cartao.msg.trim() } : { ligado: false },
-    entrega: s.entrega, teste: LOJA.emConstrucao,
+    entrega: s.entrega, teste: LOJA.emConstrucao, ofertaVista: s.ofertaVista,
   };
   const controle = new AbortController();
   const timer = setTimeout(() => controle.abort(), 7000);
@@ -812,6 +814,8 @@ form.addEventListener('submit', async e => {
   if (!nome) { erro.textContent = 'Digite o seu nome.'; form.nome.focus(); return; }
   if (contato.replace(/\D/g, '').length < 10) { erro.textContent = 'Digite o seu WhatsApp com DDD.'; form.contato.focus(); return; }
   const obs = form.obs.value.trim().slice(0, 400);
+  // Janela "Quer incluir?" (ligada no painel): aparece uma vez por pedido, antes de mandar para o WhatsApp
+  if (!s.ofertaVista && ofertaDoKit().some(o => !s.escolha.extras[o.id])) { abrirOferta(); return; }
 
   const botao = $('#enviar');
   s.enviando = true; botao.disabled = true; botao.textContent = 'Enviando…';
@@ -840,7 +844,7 @@ form.addEventListener('submit', async e => {
 // Recomeçar: apaga o kit em andamento, o cartão e a entrega e volta para os kits
 function recomecar() {
   try { localStorage.removeItem(LS_RASCUNHO); } catch { /* sem armazenamento */ }
-  s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
+  s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1; s.ofertaVista = false;
   s.cartao = { ligado: false, para: '', de: '', msg: '' };
   s.entrega = { tipo: '', dia: '', janela: '', chegarAte: '' };
   form.reset();
@@ -860,6 +864,79 @@ const TEXTOS_WHATS = {
 $$('[data-whats]').forEach(a => { a.href = linkWhats(TEXTOS_WHATS[a.dataset.whats] || TEXTOS_WHATS.simples); });
 $$('[data-whats-numero]').forEach(a => { a.textContent = `WhatsApp ${LOJA.whatsappTexto}`; });
 
+// ---------------- Janela "Quer incluir?" ----------------
+// Ligada e montada no painel (Ajustes > Janela antes de fechar): até 3 produtos, pelo preço avulso, uma vez por pedido.
+// Café incluído pede a moagem ali mesmo (a moagem é sempre escolha do cliente).
+const ofertaDoKit = () => (kitDaConta()?.opcionais || []).filter(o => s.oferta.some(x => x.id === o.id));
+function abrirOferta() {
+  renderOferta();
+  const d = $('#folhaOferta');
+  if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+}
+function fecharOferta() {
+  s.ofertaVista = true;
+  const d = $('#folhaOferta');
+  if (d.open) { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); }
+  renderRevisao(); renderResumo();
+}
+const ofertaSemMoagem = () => ofertaDoKit().filter(o => o.moagem && s.escolha.extras[o.id] && !moagemValida(s.moagens[o.id]));
+function renderOferta() {
+  const t = totais();
+  if (!t) return;
+  const lista = ofertaDoKit();
+  $('#ofertaKit').textContent = t.kit.nome;
+  $('#ofertaItens').innerHTML = lista.map(o => {
+    const dentro = !!s.escolha.extras[o.id];
+    return `<li class="kl ${dentro ? 'on' : ''}">
+      ${miniatura(o.foto, o.nome, 'kl-foto oferta-foto')}
+      <div class="kl-corpo">
+        <span class="kl-nome">${esc(o.nome)}</span>
+        <small class="kl-nota">${dentro ? 'Incluído no kit' : `+ ${dinheiro(o.preco)} por kit`}</small>
+        ${dentro && o.moagem && !t.kit.itens.some(i => i.id === o.id) ? `<div class="moagens" role="radiogroup" aria-label="Moagem de ${esc(o.nome)}">${MOAGENS.map(m => {
+          const on = s.moagens[o.id] === m.nome;
+          return `<button type="button" role="radio" class="moagem ${on ? 'on' : ''}" aria-checked="${on}" data-oferta-moagem="${esc(m.nome)}" data-oferta-produto="${esc(o.id)}" title="${esc(m.nome)}">${esc(m.curto)}</button>`;
+        }).join('')}</div>` : ''}
+      </div>
+      ${dentro ? `<button type="button" class="kl-botao" data-oferta="${esc(o.id)}" data-oferta-q="0">Tirar</button>`
+        : `<button type="button" class="kl-mais" data-oferta="${esc(o.id)}" data-oferta-q="1" aria-label="Incluir ${esc(o.nome)}">+</button>`}
+    </li>`;
+  }).join('');
+  $('#ofertaValores').innerHTML = `<div class="valor-linha valor-total"><span>Valor por kit</span><strong>${dinheiro(t.valor)}</strong></div>
+    ${t.n > 1 ? `<div class="valor-linha valor-geral"><span>Total (${t.n} kits)</span><strong>${dinheiro(t.total)}</strong></div>` : ''}`;
+  const incluiu = lista.some(o => s.escolha.extras[o.id]);
+  const falta = ofertaSemMoagem().length;
+  const b = $('#ofertaSeguir');
+  b.classList.toggle('esperando', falta > 0);
+  b.classList.toggle('pilula-whats', !falta);
+  b.textContent = falta ? 'Escolha a moagem do café' : 'Pedir pelo WhatsApp';
+  $('#ofertaNao').hidden = incluiu;
+}
+$('#folhaOferta').addEventListener('click', e => {
+  if (e.target === e.currentTarget || e.target.closest('[data-oferta-fechar]')) { fecharOferta(); return; }
+  const b = e.target.closest('[data-oferta]');
+  if (b) {
+    const id = b.dataset.oferta, q = Number(b.dataset.ofertaQ);
+    const extras = { ...s.escolha.extras };
+    if (q > 0) extras[id] = q; else delete extras[id];
+    s.escolha = { itens: { ...s.escolha.itens }, extras };
+    guardarRascunho(); renderOferta();
+    $(`#ofertaItens [data-oferta="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const m = e.target.closest('[data-oferta-moagem]');
+  if (m) {
+    s.moagens[m.dataset.ofertaProduto] = m.dataset.ofertaMoagem;
+    guardarRascunho(); renderOferta();
+  }
+});
+$('#folhaOferta').addEventListener('cancel', e => { e.preventDefault(); fecharOferta(); });   // Esc
+$('#ofertaNao').addEventListener('click', () => { fecharOferta(); form.requestSubmit(); });
+$('#ofertaSeguir').addEventListener('click', () => {
+  const falta = ofertaSemMoagem()[0];
+  if (falta) { $(`#ofertaItens [data-oferta-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
+  fecharOferta(); form.requestSubmit();
+});
+
 // ---------------- Catálogo ----------------
 async function buscarCatalogo() {
   const controle = new AbortController();
@@ -874,10 +951,10 @@ async function buscarCatalogo() {
     clearTimeout(timer);
   }
 }
-function aplicarCatalogo({ kits, site }) {
+function aplicarCatalogo({ kits, site, oferta }) {
   const primeira = !s.carregado;
   const fotosMudaram = JSON.stringify(site || {}) !== JSON.stringify(s.site);
-  s.kits = kits; s.site = site || {}; s.carregado = true; s.falhou = false;
+  s.kits = kits; s.site = site || {}; s.oferta = Array.isArray(oferta) ? oferta : []; s.carregado = true; s.falhou = false;
   if (fotosMudaram) renderVagas();
   if (primeira) lerRascunho();
   if (s.kitId && !acharKit(s.kitId)) { s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; }
@@ -897,7 +974,7 @@ async function carregar() {
   try {
     const d = await buscarCatalogo();
     aplicarCatalogo(d);
-    try { localStorage.setItem(LS_CATALOGO, JSON.stringify({ em: Date.now(), kits: d.kits, site: d.site || {} })); } catch { /* sem armazenamento */ }
+    try { localStorage.setItem(LS_CATALOGO, JSON.stringify({ em: Date.now(), kits: d.kits, site: d.site || {}, oferta: d.oferta || [] })); } catch { /* sem armazenamento */ }
   } catch (err) {
     console.error(err);
     if (mostrou) return;

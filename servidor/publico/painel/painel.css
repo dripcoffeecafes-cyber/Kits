@@ -414,3 +414,11 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .orc-linha .linha-nome { flex: 1; }
 .kits-topo .botoes-linha { flex: 1 1 100%; }
 .kits-topo .botoes-linha .btn { padding: 8px 14px; flex: 1 1 auto; }
+
+/* Janela antes de fechar (Ajustes) */
+.marcar-solta { padding: 4px 0 12px; }
+.oferta-item { display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; }
+.oferta-item input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); flex: none; }
+.oferta-item .linha-nome { flex: 1; }
+.oferta-conta { margin-bottom: 6px; }
+.taxas-salvar { grid-column: 1 / -1; justify-self: start; }

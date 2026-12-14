@@ -57,6 +57,17 @@ export function valorDoKit(kit, escolha) {
   return { valor: Math.max(0, kit.preco - retirado + incluido), retirado, incluido, mudou, escolha: e };
 }
 
+// Janela "Quer incluir?" antes de fechar (Adriano, 14/12): os produtos ligados no painel entram como opcionais do kit,
+// pelo preço avulso, para a conta da loja e a do servidor serem a mesma. oferta: [{ id, nome, preco, moagem, foto }]
+export const MAX_OFERTA = 3;
+export function comOferta(kit, oferta) {
+  if (!kit || !oferta?.length) return kit;
+  const ja = new Set((kit.opcionais || []).map(o => o.id));
+  const novos = oferta.filter(o => o.preco > 0 && !ja.has(o.id))
+    .map(o => ({ id: o.id, nome: o.nome, max: MAX_POR_ITEM, preco: o.preco, moagem: !!o.moagem, foto: o.foto || '', oferta: true }));
+  return novos.length ? { ...kit, opcionais: [...(kit.opcionais || []), ...novos] } : kit;
+}
+
 // Lista final do que vai no kit: [{ id, nome, qtd, moagem (true/false), aMais, extra }]
 //   aMais = quantas unidades o cliente acrescentou; extra = o produto nem vinha no kit (entrou só como opcional)
 export function itensFinais(kit, escolha) {

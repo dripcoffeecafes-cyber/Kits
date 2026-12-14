@@ -9,7 +9,7 @@ DB = f'{BASE}/cdn-cgi/local/explorer/api/d1/database/74410078-6497-42ef-ab86-752
 H = {'Origin': BASE, 'X-Painel': '1'}
 def sql(q, params=None):
     r = requests.post(DB, json={'sql': q, 'params': params or []}); r.raise_for_status(); return r.json()
-for t in ['fotos_site', 'kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 'limites', 'fotos']:
+for t in ['oferta', 'fotos_site', 'kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 'limites', 'fotos']:
     sql(f'DELETE FROM {t}')
 s = requests.Session()
 cod = s.post(f'{BASE}/painel/api/aparelhos', json={'nome': 'Semente de teste'}, headers=H).json()['codigo']

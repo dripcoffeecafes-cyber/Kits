@@ -4,7 +4,7 @@
 //   /painel/api/...   Painel dos kits: só aparelhos liberados
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
-import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM } from '../../regras.js';
+import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta } from '../../regras.js';
 import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
@@ -143,11 +143,21 @@ async function fotosDoSite(env, base) {
   return Object.fromEntries(r.results.filter(l => LUGAR[l.lugar]).map(l => [l.lugar,
     { url: urlFoto(base, l.foto), largura: l.largura, altura: l.altura, foto: l.foto, em: l.atualizado_em, por: l.atualizado_por }]));
 }
+// Janela "Quer incluir?" (Ajustes do painel): só sai com ela ligada e com produtos de preço avulso.
+async function ofertaPublica(env, base) {
+  const [rl, rp] = await env.DB.batch([
+    env.DB.prepare(`SELECT valor FROM ajustes WHERE chave = 'oferta_ligada'`),
+    env.DB.prepare(`SELECT p.id, p.nome, p.preco, p.foto, p.foto_fixa, p.moagem FROM oferta o JOIN produtos p ON p.id = o.produto_id
+                     WHERE p.apagado_em IS NULL AND p.preco > 0 ORDER BY o.ordem LIMIT ${MAX_OFERTA}`),
+  ]);
+  if (!rl.results[0]?.valor) return [];
+  return rp.results.map(p => ({ id: p.id, nome: p.nome, preco: p.preco, moagem: !!p.moagem, foto: fotoDoProduto(env, base, p) }));
+}
 async function catalogo(request, env) {
   const base = new URL(request.url).origin;
-  const [kits, todas] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base)]);
+  const [kits, todas, oferta] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base), ofertaPublica(env, base)]);
   const site = Object.fromEntries(Object.entries(todas).map(([l, f]) => [l, { url: f.url, largura: f.largura, altura: f.altura }]));
-  return json({ v: 1, kits, site }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
+  return json({ v: 1, kits, site, oferta }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
 }
 
 async function foto(env, id) {
@@ -177,7 +187,9 @@ async function criarPedido(request, env) {
   if (!nome || contato.replace(/\D/g, '').length < 10) throw new Recusa(400, 'Confira o nome e o WhatsApp.');
   const kitId = texto(c.kit, 64);
   if (!ID_KIT.test(kitId)) throw new Recusa(400, 'Escolha um kit.');
-  const [kit] = await kitsPublicos(env, new URL(request.url).origin, kitId);
+  const base = new URL(request.url).origin;
+  const [[cru], oferta] = await Promise.all([kitsPublicos(env, base, kitId), ofertaPublica(env, base)]);
+  const kit = comOferta(cru, oferta);
   if (!kit) throw new Recusa(409, 'Este kit saiu da loja. Atualize a página e escolha de novo.');
 
   const v = valorDoKit(kit, c.escolha);
@@ -192,7 +204,10 @@ async function criarPedido(request, env) {
   const entrega = e.tipo === 'local' ? { tipo: 'local', dia: dataIso(e.dia), janela: texto(e.janela, 20) }
     : e.tipo === 'retirar' || e.tipo === 'combinar' ? { tipo: e.tipo }
       : { tipo: 'envio', chegarAte: dataIso(e.chegarAte) };
-  const detalhe = { itens, retirados: itensRetirados(kit, v.escolha), cartao, entrega, obs: texto(c.obs, 400) };
+  // Para medir a janela: se o cliente viu e o que incluiu por ela
+  const daJanela = kit.opcionais.filter(o => o.oferta && v.escolha.extras[o.id]).map(o => o.nome);
+  const detalhe = { itens, retirados: itensRetirados(kit, v.escolha), cartao, entrega, obs: texto(c.obs, 400),
+    ...(c.ofertaVista ? { janela: { vista: true, incluiu: daJanela } } : {}) };
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO pedidos (id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, teste)
@@ -330,7 +345,7 @@ const sessao = a => (!a || a.situacao === 'bloqueado' ? { situacao: 'sem' }
 // ---------------- Painel: dados ----------------
 async function dadosDoPainel(request, env, aparelho) {
   const base = new URL(request.url).origin;
-  const [rp, rk, ri, rped, rap, raj] = await env.DB.batch([
+  const [rp, rk, ri, rped, rap, raj, rof] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nome, categoria, preco, custo, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
     env.DB.prepare(
       `SELECT k.id, k.nome, k.texto, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
@@ -339,6 +354,7 @@ async function dadosDoPainel(request, env, aparelho) {
     env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
     env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
     env.DB.prepare(`SELECT chave, valor FROM ajustes`),
+    env.DB.prepare(`SELECT produto_id FROM oferta ORDER BY ordem`),
   ]);
   const porKit = new Map();
   for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
@@ -351,7 +367,8 @@ async function dadosDoPainel(request, env, aparelho) {
     aparelho: { id: aparelho.id, nome: aparelho.nome },
     categorias: CATEGORIAS,
     moagens: MOAGENS,
-    taxas: Object.fromEntries(raj.results.map(a => [a.chave, a.valor])),
+    taxas: Object.fromEntries(raj.results.filter(a => a.chave !== 'oferta_ligada').map(a => [a.chave, a.valor])),
+    oferta: { ligada: !!raj.results.find(a => a.chave === 'oferta_ligada')?.valor, produtos: rof.results.map(o => o.produto_id) },
     produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, categoria: p.categoria, preco: p.preco, custo: p.custo, foto: p.foto || '', fotoUrl: fotoDoProduto(env, base, p), moagem: !!p.moagem })),
     kits: rk.results.map(k => {
       const ls = porKit.get(k.id) || [];
@@ -417,6 +434,28 @@ async function salvarTaxas(request, env, aparelho) {
   return json({ ok: true });
 }
 
+// ---------------- Painel: janela "Quer incluir?" ----------------
+async function salvarOferta(request, env, aparelho) {
+  const c = await lerJson(request, 2_000);
+  const ids = [...new Set((Array.isArray(c.produtos) ? c.produtos : []).map(String))].slice(0, MAX_OFERTA);
+  const validos = ids.length
+    ? (await env.DB.prepare(`SELECT id, nome FROM produtos WHERE apagado_em IS NULL AND preco > 0 AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results
+    : [];
+  const nomes = new Map(validos.map(p => [p.id, p.nome]));
+  const lista = ids.filter(id => nomes.has(id));
+  const ligada = !!c.ligada;
+  if (ligada && !lista.length) throw new Recusa(400, 'Escolha pelo menos um produto com preço para ligar a janela.');
+  const t = agora();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM oferta'),
+    ...lista.map((id, i) => env.DB.prepare('INSERT INTO oferta (produto_id, ordem) VALUES (?, ?)').bind(id, i)),
+    env.DB.prepare(`INSERT INTO ajustes (chave, valor, atualizado_em, atualizado_por) VALUES ('oferta_ligada', ?1, ?2, ?3)
+                    ON CONFLICT(chave) DO UPDATE SET valor = ?1, atualizado_em = ?2, atualizado_por = ?3`).bind(ligada ? 1 : 0, t, aparelho.nome),
+    registro(env, aparelho.nome, ligada ? 'janela ligada' : 'janela desligada', 'janela antes de fechar', lista.map(id => nomes.get(id)).join(', ')),
+  ]);
+  return json({ ok: true });
+}
+
 // ---------------- Painel: produtos ----------------
 async function salvarProduto(request, env, ctx, aparelho, id) {
   if (!ID_PRODUTO.test(id)) throw new Recusa(400, 'Produto inválido.');
@@ -455,6 +494,7 @@ async function apagarProduto(env, aparelho, id) {
   if (uso.results.length) throw new Recusa(409, `Este produto está em: ${uso.results.map(k => k.nome).join(', ')}. Tire dos kits antes de excluir.`);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM kit_itens WHERE produto_id = ?').bind(id),   // sobras de kits já excluídos
+    env.DB.prepare('DELETE FROM oferta WHERE produto_id = ?').bind(id),
     env.DB.prepare('UPDATE produtos SET apagado_em = ?, atualizado_por = ? WHERE id = ?').bind(agora(), aparelho.nome, id),
     registro(env, aparelho.nome, 'produto excluído', p.nome),
   ]);
@@ -563,6 +603,7 @@ async function painel(request, env, ctx, rota, metodo) {
   if (rota === 'kits' && metodo === 'POST') return salvarKit(request, env, ctx, aparelho, null);
   if (rota === 'kits/ordem' && metodo === 'POST') return ordenarKits(request, env);
   if (rota === 'taxas' && metodo === 'PUT') return salvarTaxas(request, env, aparelho);
+  if (rota === 'oferta' && metodo === 'PUT') return salvarOferta(request, env, aparelho);
   if (rota === 'sair' && metodo === 'POST') {
     await env.DB.prepare(`UPDATE aparelhos SET situacao = 'bloqueado' WHERE id = ?`).bind(aparelho.id).run();
     return json({ ok: true }, 200, { 'Set-Cookie': cookieAparelho(request, '') });

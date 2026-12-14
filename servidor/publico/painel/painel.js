@@ -846,6 +846,7 @@ function renderPedidos() {
       <p class="linha"><span>Cartão: </span>${d.cartao ? `${esc([d.cartao.para && `para ${d.cartao.para}`, d.cartao.de && `de ${d.cartao.de}`].filter(Boolean).join(', ') || 'sem nomes')}\n“${esc(d.cartao.msg)}”` : 'sem cartão'}</p>
       <p class="linha"><span>Entrega: </span>${esc(textoEntrega(d.entrega))}</p>
       ${d.obs ? `<p class="linha"><span>Obs.: </span>${esc(d.obs)}</p>` : ''}
+      ${d.janela?.vista ? `<p class="linha"><span>Janela: </span>${d.janela.incluiu?.length ? `incluiu ${esc(d.janela.incluiu.join(', '))}` : 'viu e não incluiu'}</p>` : ''}
       <p class="linha"><span>Valor por kit: </span>${dinheiro(p.valor_kit)}, sem o frete</p>
       <div class="pedido-botoes">
         <a class="btn btn-p btn-cheio" href="${esc(linkWhats(p.contato))}" target="_blank" rel="noopener">WhatsApp ${esc(p.contato)}</a>
@@ -891,6 +892,35 @@ function quando(iso) {
   if (min < 60 * 24) return `há ${Math.round(min / 60)} h`;
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
+// Janela "Quer incluir?" na loja, antes de fechar o pedido (Adriano, 14/12). Até 3 produtos, pelo preço avulso.
+const MAX_OFERTA = 3;
+function blocoOferta() {
+  const of = E.dados.oferta || { ligada: false, produtos: [] };
+  const escolhidos = new Set(of.produtos);
+  const comPreco = E.dados.produtos.filter(p => p.preco > 0).sort(porNome);
+  return `<section class="bloco">
+      <h3>Janela antes de fechar</h3>
+      <p class="muted">Quando o cliente toca em <b>Pedir pelo WhatsApp</b>, abre uma janela com até ${MAX_OFERTA} produtos para incluir no kit, pelo preço avulso. Aparece uma vez por pedido.</p>
+      <form id="formOferta" novalidate>
+        <label class="marcar marcar-solta"><input type="checkbox" name="ligada" ${of.ligada ? 'checked' : ''}><span class="marcar-texto"><b>Janela ligada na loja</b><small>Desligada, a loja fecha direto, como sempre.</small></span></label>
+        ${comPreco.length ? `<p class="muted oferta-conta">Produtos na janela (<span data-n-oferta>${escolhidos.size}</span> de ${MAX_OFERTA}):</p>
+        <ul class="linhas oferta-lista">${comPreco.map(p => `
+          <li><label class="oferta-item">
+            <input type="checkbox" name="produto" value="${esc(p.id)}" ${escolhidos.has(p.id) ? 'checked' : ''}>
+            ${p.fotoUrl ? `<img class="mini" src="${esc(p.fotoUrl)}" alt="" loading="lazy">` : `<span class="mini">${esc(p.nome.charAt(0))}</span>`}
+            <span class="linha-nome">${esc(p.nome)}<small>+ ${dinheiro(p.preco)} por kit</small></span>
+          </label></li>`).join('')}</ul>` : '<p class="muted">Nenhum produto com preço avulso ainda (aba Produtos).</p>'}
+        <button type="submit" class="btn btn-p">Salvar janela</button>
+      </form>
+    </section>`;
+}
+$('#abaAjustes').addEventListener('change', e => {
+  if (e.target.name !== 'produto') return;
+  const marcados = $$('#formOferta input[name="produto"]:checked');
+  if (marcados.length > MAX_OFERTA) { e.target.checked = false; aviso(`A janela mostra até ${MAX_OFERTA} produtos.`); }
+  const n = $('[data-n-oferta]');
+  if (n) n.textContent = String(Math.min(MAX_OFERTA, marcados.length));
+});
 function renderAjustes() {
   const aps = E.dados.aparelhos;
   const pendentes = aps.filter(a => a.situacao === 'pendente'), liberados = aps.filter(a => a.situacao === 'liberado');
@@ -910,9 +940,10 @@ function renderAjustes() {
       <form id="formTaxas" class="taxas" novalidate>
         <label class="campo"><span>Imposto</span><span class="com-prefixo"><input name="imposto" inputmode="decimal" autocomplete="off" value="${campoPct(E.dados.taxas?.imposto)}" placeholder="0"><i>%</i></span></label>
         <label class="campo"><span>Taxa do cartão</span><span class="com-prefixo"><input name="cartao" inputmode="decimal" autocomplete="off" value="${campoPct(E.dados.taxas?.cartao)}" placeholder="0"><i>%</i></span></label>
-        <button type="submit" class="btn btn-p" style="grid-column: 1 / -1; justify-self: start">Salvar taxas</button>
+        <button type="submit" class="btn btn-p taxas-salvar">Salvar taxas</button>
       </form>
     </section>
+    ${blocoOferta()}
     <section class="bloco">
       <h3>Aparelhos com acesso</h3>
       <p class="muted">O painel não usa senha: cada aparelho pede acesso uma vez e alguém já liberado aprova. Aparelho parado por 120 dias pede de novo.</p>
@@ -929,6 +960,18 @@ function renderAjustes() {
     </section>`;
 }
 $('#abaAjustes').addEventListener('submit', async e => {
+  if (e.target.id === 'formOferta') {
+    e.preventDefault();
+    const f = e.target;
+    const ligada = f.ligada.checked;
+    const produtos = $$('input[name="produto"]:checked', f).map(i => i.value);
+    try {
+      await api('PUT', 'oferta', { ligada, produtos });
+      await carregar();
+      aviso(ligada ? 'Janela ligada. Na loja ela aparece em até 1 minuto.' : 'Janela salva e desligada na loja.');
+    } catch (err) { falhou(err); }
+    return;
+  }
   if (e.target.id !== 'formTaxas') return;
   e.preventDefault();
   const f = e.target;

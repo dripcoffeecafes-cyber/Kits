@@ -15,7 +15,7 @@ CHROME = os.environ.get('CHROME') or ('/usr/bin/google-chrome' if os.path.exists
 def sql(q, params=None):
     r = requests.post(DB, json={'sql': q, 'params': params or []}); r.raise_for_status(); return r.json()
 # começa limpo
-for t in ['fotos_site', 'kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 'limites', 'fotos']:
+for t in ['oferta', 'fotos_site', 'kit_itens', 'kits', 'produtos', 'pedidos', 'aparelhos', 'historico', 'limites', 'fotos']:
     sql(f'DELETE FROM {t}')
 
 # Foto de celular de mentira (3000 x 4000): o painel tem de reduzir para 1600 no lado maior antes de enviar.
