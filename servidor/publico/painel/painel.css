@@ -343,26 +343,26 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-cabeca { display: flex; justify-content: space-between; align-items: baseline; font-size: 10pt; letter-spacing: .06em; color: var(--c-cinza);
   border-bottom: 1px solid var(--c-borda); padding-bottom: 2.5mm; margin-bottom: 6mm; }
 .cat-cards { display: grid; grid-template-rows: 1fr 1fr; gap: 6mm; height: calc(297mm - 14mm - 12mm - 12mm); }
-.cat-card { display: grid; grid-template-columns: 38% 62%; background: #fff; border: 1px solid var(--c-borda-card); border-radius: 12px; overflow: hidden;
+.cat-card { display: grid; grid-template-columns: auto minmax(0, 1fr); background: #fff; border: 1px solid var(--c-borda-card); border-radius: 12px; overflow: hidden;
   break-inside: avoid; page-break-inside: avoid; min-height: 0; }
-.cat-card-foto { background: var(--c-salvia-claro); display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; }
-.cat-card-foto img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.cat-card-corpo { padding: 8mm 8mm 7mm; display: flex; flex-direction: column; min-height: 0; }
+.cat-card-foto { height: 100%; aspect-ratio: 3 / 4; overflow: hidden; background: var(--c-salvia-claro); }   /* foto do kit: 3:4, a do painel */
+.cat-card-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cat-card-corpo { padding: 7mm 7mm 6mm; display: flex; flex-direction: column; min-height: 0; }
 .cat-selo { font-size: 9.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c-salvia); margin-bottom: 2mm; }
-.cat-card h2 { font: 700 25pt/1.12 var(--c-serif); color: var(--c-cafe); margin-bottom: 3mm; }
-.cat-card-texto { font-size: 12pt; line-height: 1.4; color: var(--c-cinza); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 5mm; }
-.cat-rotulo { font-size: 12pt; font-weight: 700; margin: 4mm 0 2mm; }
-.cat-itens { list-style: none; display: grid; gap: 1.8mm; font-size: 12pt; line-height: 1.3; }
+.cat-card h2 { font: 700 22pt/1.1 var(--c-serif); color: var(--c-cafe); margin-bottom: 3mm; }
+.cat-card-texto { font-size: 11pt; line-height: 1.4; color: var(--c-cinza); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 5mm; }
+.cat-rotulo { font-size: 11pt; font-weight: 700; margin: 4mm 0 2mm; }
+.cat-itens { list-style: none; display: grid; gap: 1.5mm; font-size: 11pt; line-height: 1.3; }
 .cat-itens li { position: relative; padding-left: 4.5mm; }
 .cat-itens li::before { content: ''; position: absolute; left: 0; top: .45em; width: 2mm; height: 2mm; border-radius: 50%; background: var(--c-salvia); }
-.cat-itens small { font-size: 10pt; color: var(--c-cinza); }
-.cat-card-pe { margin-top: auto; padding-top: 4mm; border-top: 1px solid var(--c-borda-card); display: flex; justify-content: space-between; align-items: center; gap: 4mm; }
-.cat-preco { font: 700 28pt/1 var(--c-serif); color: var(--c-cafe); white-space: nowrap; }
+.cat-itens small { font-size: 9.5pt; color: var(--c-cinza); }
+.cat-card-pe { margin-top: auto; padding-top: 4mm; border-top: 1px solid var(--c-borda-card); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3mm; }
+.cat-preco { font: 700 25pt/1 var(--c-serif); color: var(--c-cafe); white-space: nowrap; }
 .cat-consulta { font-size: 15pt; }
-.cat-link { background: var(--c-salvia-claro); border: 1px solid var(--c-salvia); color: var(--c-salvia) !important; text-decoration: none; border-radius: 99px; padding: 3mm 5mm; font-size: 11.5pt; font-weight: 600; white-space: nowrap; }
+.cat-link { background: var(--c-salvia-claro); border: 1px solid var(--c-salvia); color: var(--c-salvia) !important; text-decoration: none; border-radius: 99px; padding: 2.6mm 4mm; font-size: 10.5pt; font-weight: 600; white-space: nowrap; }
 
 /* Blocos da página final (e do lugar vazio quando o número de kits é ímpar) */
-.cat-card-bloco { display: flex; align-items: center; padding: 8mm 9mm; background: var(--c-salvia-claro); border-color: var(--c-salvia); }
+.cat-card-bloco { grid-template-columns: 1fr; display: flex; align-items: center; padding: 8mm 9mm; background: var(--c-salvia-claro); border-color: var(--c-salvia); }
 .cat-card-bloco .cat-bloco { border: 0; padding: 0; background: none; width: 100%; }
 .cat-card-bloco .cat-passos { grid-template-columns: 1fr; gap: 6mm; }
 .cat-card-bloco .cat-passos li { flex-direction: row; align-items: center; }
