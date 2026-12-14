@@ -1169,6 +1169,22 @@ async function fotoLeve(img, lado) {
     await new Promise(r => { img.onload = img.onerror = r; img.src = url; });
   } catch { /* fica a foto original */ }
 }
+// Kit com muitos itens ou nome longo: diminui um pouco as letras do card até caber; se ainda não couber,
+// a lista mostra os primeiros itens e "e mais N itens". Nada fica cortado nem encavalado.
+function ajustarCards(raiz) {
+  const sobra = c => c.scrollHeight > c.clientHeight + 1;
+  raiz.querySelectorAll('.cat-card-corpo').forEach(c => {
+    for (let passo = 0; passo < 3 && sobra(c); passo++) c.dataset.aperto = String(passo + 1);
+    const lista = c.querySelector('.cat-itens');
+    while (sobra(c) && lista && lista.children.length > 2) {
+      let mais = lista.querySelector('.cat-mais');
+      if (!mais) { mais = document.createElement('li'); mais.className = 'cat-mais'; mais.dataset.n = '0'; lista.append(mais); }
+      mais.previousElementSibling.remove();
+      mais.dataset.n = String(Number(mais.dataset.n) + 1);
+      mais.textContent = `e mais ${mais.dataset.n} ${mais.dataset.n === '1' ? 'item' : 'itens'} (veja no site)`;
+    }
+  });
+}
 async function imprimirCatalogo(comPreco) {
   if (!kitsDaLoja().length) { aviso('Nenhum kit na loja ainda: ligue um kit, com foto e preço, para gerar o catálogo.'); return; }
   aviso('Montando o catálogo…');
@@ -1183,6 +1199,7 @@ async function imprimirCatalogo(comPreco) {
     new Promise(r => setTimeout(r, 10000)),
   ]);
   await Promise.all([...el.querySelectorAll('img')].map(img => fotoLeve(img, 1000)));
+  ajustarCards(el);
   document.body.classList.add('imprimindo');
   const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
   window.addEventListener('afterprint', fim);

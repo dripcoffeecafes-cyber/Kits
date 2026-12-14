@@ -357,6 +357,13 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-itens { list-style: none; display: grid; gap: 1.5mm; font-size: 11pt; line-height: 1.3; }
 .cat-itens li { position: relative; padding-left: 4.5mm; }
 .cat-itens li::before { content: ''; position: absolute; left: 0; top: .45em; width: 2mm; height: 2mm; border-radius: 50%; background: var(--c-salvia); }
+.cat-card-corpo[data-aperto="1"] .cat-itens { font-size: 10.5pt; gap: 1.1mm; }
+.cat-card-corpo[data-aperto="2"] .cat-itens { font-size: 10pt; gap: .8mm; }
+.cat-card-corpo[data-aperto="2"] h2, .cat-card-corpo[data-aperto="3"] h2 { font-size: 19pt; }
+.cat-card-corpo[data-aperto="3"] .cat-itens { font-size: 10pt; gap: .5mm; }
+.cat-card-corpo[data-aperto="3"] .cat-card-texto { -webkit-line-clamp: 1; margin-bottom: 3mm; }
+.cat-itens .cat-mais { font-style: italic; color: var(--c-cinza); }
+.cat-itens .cat-mais::before { background: var(--c-borda); }
 .cat-itens small { font-size: 9.5pt; color: var(--c-cinza); }
 .cat-card-pe { margin-top: auto; padding-top: 4mm; border-top: 1px solid var(--c-borda-card); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2mm; }
 .cat-preco { font: 700 23pt/1 var(--c-serif); color: var(--c-cafe); white-space: nowrap; }
