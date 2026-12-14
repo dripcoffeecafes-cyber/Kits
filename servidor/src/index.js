@@ -353,7 +353,7 @@ async function dadosDoPainel(request, env, aparelho) {
   const [rp, rk, ri, rped, rap, raj, rof, rtx] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nome, categoria, preco, custo, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
     env.DB.prepare(
-      `SELECT k.id, k.nome, k.texto, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
+      `SELECT k.id, k.nome, k.texto, k.selo, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
          FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
     env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
     env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
@@ -380,7 +380,7 @@ async function dadosDoPainel(request, env, aparelho) {
     kits: rk.results.map(k => {
       const ls = porKit.get(k.id) || [];
       return {
-        id: k.id, nome: k.nome, texto: k.texto, adicional: k.adicional, moagem: k.moagem, naLoja: !!k.na_loja,
+        id: k.id, nome: k.nome, texto: k.texto, selo: k.selo, adicional: k.adicional, moagem: k.moagem, naLoja: !!k.na_loja,
         foto: k.foto || '', fotoUrl: k.foto ? urlFoto(base, k.foto) : '', largura: k.largura || 0, altura: k.altura || 0,
         itens: ls.filter(l => l.tipo === 'item').map(l => ({ produto: l.produto_id, qtd: l.qtd, retiravel: !!l.retiravel })),
         opcionais: ls.filter(l => l.tipo === 'opcional').map(l => ({ produto: l.produto_id, max: l.qtd })),
@@ -521,6 +521,7 @@ async function salvarKit(request, env, ctx, aparelho, idPedido) {
   const nome = texto(c.nome, 80);
   if (!nome) throw new Recusa(400, 'Digite o nome do kit.');
   const descricao = texto(c.texto, 600);
+  const selo = texto(c.selo, 40);
   const adicional = inteiro(c.adicional, 0, 10_000_000, 0);
   const fotoId = await conferirFoto(env, c.foto);
   const moagem = moagemValida(c.moagem) ? c.moagem : '';
@@ -552,12 +553,12 @@ async function salvarKit(request, env, ctx, aparelho, idPedido) {
   }
   const t = agora();
   const comandos = [antigo
-    ? env.DB.prepare('UPDATE kits SET nome = ?, texto = ?, adicional = ?, foto = ?, moagem = ?, na_loja = ?, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
-      .bind(nome, descricao, adicional, fotoId, moagem, naLoja, t, aparelho.nome, id)
+    ? env.DB.prepare('UPDATE kits SET nome = ?, texto = ?, selo = ?, adicional = ?, foto = ?, moagem = ?, na_loja = ?, atualizado_em = ?, atualizado_por = ? WHERE id = ?')
+      .bind(nome, descricao, selo, adicional, fotoId, moagem, naLoja, t, aparelho.nome, id)
     : env.DB.prepare(
-      `INSERT INTO kits (id, nome, texto, adicional, foto, moagem, na_loja, ordem, criado_em, atualizado_em, atualizado_por)
-       VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM kits), ?, ?, ?)`)
-      .bind(id, nome, descricao, adicional, fotoId, moagem, naLoja, t, t, aparelho.nome),
+      `INSERT INTO kits (id, nome, texto, selo, adicional, foto, moagem, na_loja, ordem, criado_em, atualizado_em, atualizado_por)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM kits), ?, ?, ?)`)
+      .bind(id, nome, descricao, selo, adicional, fotoId, moagem, naLoja, t, t, aparelho.nome),
   env.DB.prepare('DELETE FROM kit_itens WHERE kit_id = ?').bind(id)];
   // Todas as linhas do kit entram numa consulta só (lista em JSON), para caber no limite de consultas do plano gratuito
   const linhas = [

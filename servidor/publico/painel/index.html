@@ -113,6 +113,9 @@
         <label class="campo"><span>Descrição</span>
           <textarea name="texto" rows="3" maxlength="600" placeholder="O que é o kit e para quem é o presente"></textarea>
         </label>
+        <label class="campo"><span>Selo no catálogo PDF <small>(a ocasião, curto)</small></span>
+          <input name="selo" maxlength="40" autocomplete="off" placeholder="Ex.: Para compartilhar">
+        </label>
         <div class="duas">
           <label class="campo"><span>Adicional de serviço</span>
             <span class="com-prefixo"><i>R$</i><input name="adicional" inputmode="decimal" placeholder="0,00" autocomplete="off"></span>
@@ -251,7 +254,7 @@
       <h2 id="catalogoTitulo">Catálogo PDF</h2>
     </header>
     <div class="folha-corpo">
-      <p class="muted">Os kits que estão na loja, nesta ordem, e no fim os itens que dá para tirar ou acrescentar. Na tela de impressão que abre, escolha <b>Salvar como PDF</b>.</p>
+      <p class="muted">Os kits que estão na loja, 2 por página, do menor para o maior preço. Na tela de impressão que abre, escolha <b>Salvar como PDF</b>. Os links do PDF abrem o site e o WhatsApp.</p>
       <div class="catalogo-ops">
         <button type="button" class="btn btn-cheio btn-bloco" data-catalogo="com">Com preço</button>
         <button type="button" class="btn btn-bloco" data-catalogo="sem">Sem preço</button>
