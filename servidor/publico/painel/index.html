@@ -258,6 +258,56 @@
       </div>
     </div>
   </dialog>
+  <!-- Orçamento: kit montado na hora para um cliente, com imagem para o WhatsApp -->
+  <dialog id="dlgOrcamento" class="folha" aria-labelledby="orcTitulo">
+    <header class="folha-topo">
+      <button type="button" class="fechar" data-fechar aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 id="orcTitulo">Orçamento</h2>
+      <button type="button" class="btn-texto" id="orcLimpar">Limpar</button>
+    </header>
+    <div class="folha-corpo">
+      <p class="muted">Monte o kit para o cliente e mande a imagem pelo WhatsApp. Nada daqui vai para a loja nem fica gravado.</p>
+      <label class="campo"><span>Começar de</span><select id="orcBase"></select></label>
+      <section class="bloco">
+        <h3>Itens do kit</h3>
+        <div id="orcItens"></div>
+      </section>
+      <div class="duas">
+        <label class="campo"><span>Adicional de serviço</span>
+          <span class="com-prefixo"><i>R$</i><input id="orcAdicional" inputmode="decimal" placeholder="0,00" autocomplete="off"></span>
+        </label>
+        <label class="campo"><span>Desconto</span>
+          <span class="com-prefixo"><input id="orcDesconto" inputmode="decimal" placeholder="0" autocomplete="off"><i>%</i></span>
+        </label>
+      </div>
+      <div class="duas">
+        <label class="campo"><span>Cliente</span><input id="orcCliente" maxlength="60" autocomplete="off" placeholder="Opcional, aparece na imagem"></label>
+        <label class="campo"><span>Quantidade de kits</span><input id="orcQtd" inputmode="numeric" autocomplete="off" value="1"></label>
+      </div>
+      <div id="orcConta"></div>
+    </div>
+    <div class="folha-rodape orc-rodape">
+      <button type="button" class="btn" id="orcTexto">Copiar texto</button>
+      <button type="button" class="btn btn-cheio" id="orcGerar">Gerar imagem</button>
+    </div>
+  </dialog>
+  <dialog id="dlgOrcImagem" class="folha" aria-labelledby="orcImgTitulo">
+    <header class="folha-topo">
+      <button type="button" class="fechar" data-fechar aria-label="Fechar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <h2 id="orcImgTitulo">Imagem do orçamento</h2>
+    </header>
+    <div class="folha-corpo">
+      <img id="orcPrevia" class="orc-previa" alt="Imagem do orçamento">
+    </div>
+    <div class="folha-rodape orc-rodape">
+      <button type="button" class="btn" id="orcBaixar">Baixar</button>
+      <button type="button" class="btn btn-cheio" id="orcEnviar">Enviar</button>
+    </div>
+  </dialog>
   <script type="module" src="painel.js"></script>
 </body>
 </html>
