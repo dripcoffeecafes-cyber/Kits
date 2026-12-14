@@ -1038,8 +1038,13 @@ const CAT_DRIP = 'driplabel.bloomingclub.com.br', CAT_INSTA = '@bloomingclubcafe
 const kitsDaLoja = () => E.dados.kits.filter(k => k.naLoja && k.foto && precoKit(k) != null);
 const emGrupos = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n));
 const linkKit = k => `https://${CAT_SITE}/?${CAT_UTM}#kit/${encodeURIComponent(k.id)}`;
-// Descrição curta: só o 1º parágrafo (as observações com * ficam de fora); o corte em 2 linhas é do CSS
-const resumoDoKit = t => String(t || '').split(/\n+/).map(s => s.trim()).find(s => s && !s.startsWith('*')) || '';
+// Descrição inteira (Adriano, 14/12: nada cortado); linhas que começam com * viram observação em letra menor
+const descricaoDoKit = t => {
+  const partes = String(t || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const texto = partes.filter(x => !x.startsWith('*')).map(esc).join(' ');
+  const obs = partes.filter(x => x.startsWith('*')).map(x => `<small>${esc(x.replace(/^\*\s*/, ''))}</small>`).join('');
+  return texto || obs ? `<p class="cat-card-texto">${texto}${obs}</p>` : '';
+};
 // Fotos dos kits no catálogo (Adriano, 14/12): quando a foto não estava no formato, o painel completou as sobras
 // com a própria foto desfocada e escurecida. No catálogo isso parece mancha: medimos a nitidez de cada linha e coluna,
 // cortamos só as faixas desfocadas das bordas e a foto entra inteira, com moldura fina. Na capa, só fotos sem faixa.
@@ -1077,22 +1082,31 @@ function jpeg(im, r, lado) {
 // kit.id -> { url (só a parte nítida, leve), limpa (sem faixa desfocada), inteira (a foto toda, leve, para a capa) }
 async function fotosDoCatalogo(kits) {
   const fotos = new Map();
-  await Promise.all(kits.map(async k => {
+  await Promise.all([...kits.map(async k => {
     try {
       const im = await carregarFoto(k.fotoUrl), r = parteNitida(im);
       fotos.set(k.id, { url: jpeg(im, r, 1100), limpa: r.limpa, inteira: jpeg(im, { x: 0, y: 0, w: 1, h: 1 }, 1100) });
     } catch { fotos.set(k.id, { url: k.fotoUrl, limpa: false, inteira: k.fotoUrl }); }
-  }));
+  }), (async () => {
+    // Capa: uma foto só, deitada. Vem da capa do site no computador (aba Site), só a parte nítida;
+    // se ela não existir ou a parte nítida ficar estreita demais, a capa usa a foto do kit mais completo.
+    try {
+      const url = E.dados.site?.capaLarga?.url || E.dados.lugares?.find(l => l.id === 'capaLarga')?.padrao;
+      if (!url) return;
+      const im = await carregarFoto(url), r = parteNitida(im);
+      if ((im.naturalWidth * r.w) / (im.naturalHeight * r.h) >= 1.15) fotos.set(CAPA, { url: jpeg(im, r, 1800) });
+    } catch { /* fica a foto do kit */ }
+  })()]);
   return fotos;
 }
+const CAPA = '__capa';
 function montarCatalogo(comPreco, fotos = new Map()) {
   const kits = kitsDaLoja().sort((a, b) => precoKit(a) - precoKit(b));
   const fotoDo = k => fotos.get(k.id)?.url || k.fotoUrl;
   const cookie = E.dados.produtos.find(p => /cookie/i.test(p.nome) && p.preco > 0);
-  // Capa: as fotos dos dois kits mais completos (os de maior preço) entre os que não têm faixa desfocada, lado a lado.
-  // As fotos são 3:4 e a metade de baixo da capa tem duas colunas quase exatamente 3:4: nada fica cortado.
-  const limpas = kits.filter(k => fotos.get(k.id)?.limpa);
-  const capaFotos = (limpas.length >= 2 ? limpas : kits).slice(-2).reverse().map(k => fotos.get(k.id)?.inteira || k.fotoUrl);
+  // Capa: uma foto só (Adriano, 14/12): a da capa do site, só a parte nítida; sem ela, a do kit mais completo sem faixa.
+  const maisCompleto = [...kits].reverse().find(k => fotos.get(k.id)?.limpa) || kits[kits.length - 1];
+  const capaFoto = fotos.get(CAPA)?.url || (maisCompleto && (fotos.get(maisCompleto.id)?.inteira || maisCompleto.fotoUrl)) || '';
   const seta = '<span aria-hidden="true">→</span>';
   const cabeca = n => `<header class="cat-cabeca"><span>Blooming Club • Kits de Presente</span><span>${n}</span></header>`;
 
@@ -1103,7 +1117,7 @@ function montarCatalogo(comPreco, fotos = new Map()) {
         <p class="cat-capa-sub">Kits com cafés especiais acima de 85 pontos, xícaras e acessórios. A gente monta, coloca o seu cartão sem custo e entrega.</p>
         <ul class="cat-capa-pilulas"><li>Cafés acima de 85 pontos</li><li>Deixe o kit do seu jeito</li><li>Cartão sem custo</li><li>Entrega agendada em Erechim</li></ul>
       </div>
-      <div class="cat-capa-foto">${capaFotos.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>
+      <div class="cat-capa-foto">${capaFoto ? `<img src="${esc(capaFoto)}" alt="">` : ''}</div>
     </section>`;
 
   const itensDoKit = k => k.itens.map(it => ({ it, p: produto(it.produto) })).filter(x => x.p)
@@ -1113,7 +1127,7 @@ function montarCatalogo(comPreco, fotos = new Map()) {
       <div class="cat-card-corpo">
         ${k.selo ? `<p class="cat-selo">${esc(k.selo)}</p>` : ''}
         <h2>${esc(k.nome)}</h2>
-        ${resumoDoKit(k.texto) ? `<p class="cat-card-texto">${esc(resumoDoKit(k.texto))}</p>` : ''}
+        ${descricaoDoKit(k.texto)}
         <p class="cat-rotulo">O que vem no kit:</p>
         <ul class="cat-itens">${itensDoKit(k)}</ul>
         <div class="cat-card-pe">
@@ -1185,23 +1199,46 @@ function ajustarCards(raiz) {
     }
   });
 }
-async function imprimirCatalogo(comPreco) {
-  if (!kitsDaLoja().length) { aviso('Nenhum kit na loja ainda: ligue um kit, com foto e preço, para gerar o catálogo.'); return; }
-  aviso('Montando o catálogo…');
-  const { html } = montarCatalogo(comPreco, await fotosDoCatalogo(kitsDaLoja()));
-  let el = $('#catalogo');
-  if (!el) { el = document.createElement('div'); el.id = 'catalogo'; document.body.append(el); }
-  el.innerHTML = html;
-  // espera as fotos carregarem (no máximo 10 s) e troca cada uma por um JPEG no tamanho em que aparece:
-  // o PDF fica leve para mandar no WhatsApp (as fotos originais deixavam o arquivo com quase 20 MB)
+// Abre o catálogo numa janela própria, com o título "Kits Blooming" (é o nome que o aparelho dá ao PDF, também com o
+// painel aberto dentro do ERP). Só imprime depois de carregar o estilo, as fontes e as fotos e de ajustar os cards
+// com o catálogo à vista (com ele escondido não dá para medir). Se o aparelho bloquear a janela, imprime aqui mesmo.
+const CAT_TITULO = 'Kits Blooming';
+const CAT_FONTES = ['600 20px "Cormorant Garamond"', '700 20px "Cormorant Garamond"', '400 12px "DM Sans"', '500 12px "DM Sans"', '600 12px "DM Sans"', '700 12px "DM Sans"'];
+async function prepararCatalogo(doc, el) {
   await Promise.race([
     Promise.all([...el.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))),
     new Promise(r => setTimeout(r, 10000)),
   ]);
+  // fotos em JPEG no tamanho em que aparecem: o PDF fica leve para o WhatsApp
   await Promise.all([...el.querySelectorAll('img')].map(img => fotoLeve(img, 1000)));
+  await Promise.race([Promise.all(CAT_FONTES.map(f => doc.fonts.load(f, 'Ação'))).then(() => doc.fonts.ready), new Promise(r => setTimeout(r, 8000))]);
   ajustarCards(el);
-  document.body.classList.add('imprimindo');
-  const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
+}
+async function imprimirCatalogo(comPreco) {
+  if (!kitsDaLoja().length) { aviso('Nenhum kit na loja ainda: ligue um kit, com foto e preço, para gerar o catálogo.'); return; }
+  const w = window.open('', '_blank');   // aberta já no toque, antes de esperar as fotos, para o aparelho não bloquear
+  aviso('Montando o catálogo…');
+  const { html } = montarCatalogo(comPreco, await fotosDoCatalogo(kitsDaLoja()));
+  if (w && !w.closed) {
+    const d = w.document;
+    d.open();
+    d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${CAT_TITULO}</title><link rel="stylesheet" href="${location.origin}/painel/painel.css"></head><body class="catalogo-janela imprimindo"><div id="catalogo">${html.replaceAll('src="logo.svg"', `src="${location.origin}/painel/logo.svg"`)}</div></body></html>`);
+    d.close();
+    const css = d.querySelector('link[rel="stylesheet"]');
+    if (!css.sheet) await new Promise(r => { css.onload = css.onerror = r; setTimeout(r, 8000); });
+    await prepararCatalogo(d, d.getElementById('catalogo'));
+    w.focus(); w.print();
+    return;
+  }
+  let el = $('#catalogo');
+  if (!el) { el = document.createElement('div'); el.id = 'catalogo'; document.body.append(el); }
+  el.innerHTML = html;
+  const tituloAntes = document.title;
+  document.title = CAT_TITULO;
+  document.body.classList.add('imprimindo', 'catalogo-medindo');
+  await prepararCatalogo(document, el);
+  document.body.classList.remove('catalogo-medindo');
+  const fim = () => { document.body.classList.remove('imprimindo'); document.title = tituloAntes; window.removeEventListener('afterprint', fim); };
   window.addEventListener('afterprint', fim);
   window.print();
 }

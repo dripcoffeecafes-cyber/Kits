@@ -301,11 +301,16 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 /* ---------------- Catálogo em PDF ---------------- */
 .catalogo-ops { display: grid; gap: 10px; margin-top: 14px; }
 #catalogo { display: none; }
+/* Janela própria do catálogo: páginas à vista na tela (para medir e para ver) e só elas na impressão */
+body.catalogo-janela { margin: 0; background: #8a8a8a; }
+body.catalogo-janela #catalogo { display: flex; flex-direction: column; align-items: center; gap: 8mm; padding: 8mm 0; }
+body.catalogo-medindo #catalogo { display: block; position: absolute; left: -10000px; top: 0; }
 @media print {
   @page { size: A4; margin: 0; }
   body.imprimindo > *:not(#catalogo) { display: none !important; }
   body.imprimindo { background: #fff; }
-  body.imprimindo #catalogo { display: block; }
+  body.imprimindo #catalogo { display: block; padding: 0; position: static; }
+  body.catalogo-janela { background: none; }
 }
 /* Catálogo PDF (desenho de 14/12 à tarde): compacto, para ler no celular. Paleta e fontes próprias do catálogo. */
 @font-face { font-family: 'Cormorant Garamond'; src: url('fontes/cormorant-garamond-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: block; }
@@ -336,8 +341,8 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-capa-sub { font-size: 14pt; line-height: 1.45; color: var(--c-cinza); max-width: 160mm; margin-bottom: 7mm; }
 .cat-capa-pilulas { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
 .cat-capa-pilulas li { border: 1px solid var(--c-salvia); background: var(--c-salvia-claro); color: var(--c-salvia); border-radius: 99px; padding: 3mm 5mm; font-size: 12.5pt; font-weight: 600; text-align: center; }
-.cat-capa-foto { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow: hidden; background: var(--c-salvia-claro); min-height: 0; }
-.cat-capa-foto img { width: 100%; height: 100%; object-fit: cover; display: block; min-height: 0; }
+.cat-capa-foto { position: relative; overflow: hidden; background: var(--c-salvia-claro); min-height: 0; }
+.cat-capa-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* Páginas internas */
 .cat-cabeca { display: flex; justify-content: space-between; align-items: baseline; font-size: 10pt; letter-spacing: .06em; color: var(--c-cinza);
@@ -352,16 +357,18 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-card-corpo { padding: 6.5mm 6mm 5.5mm; display: flex; flex-direction: column; min-height: 0; }
 .cat-selo { font-size: 9.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c-salvia); margin-bottom: 2mm; }
 .cat-card h2 { font: 700 22pt/1.1 var(--c-serif); color: var(--c-cafe); margin-bottom: 3mm; }
-.cat-card-texto { font-size: 11pt; line-height: 1.4; color: var(--c-cinza); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 5mm; }
+.cat-card-texto { font-size: 11pt; line-height: 1.4; color: var(--c-cinza); margin-bottom: 4mm; }
+.cat-card-texto small { display: block; margin-top: 1.5mm; font-size: 9pt; font-style: italic; }
 .cat-rotulo { font-size: 11pt; font-weight: 700; margin: 4mm 0 2mm; }
 .cat-itens { list-style: none; display: grid; gap: 1.5mm; font-size: 11pt; line-height: 1.3; }
 .cat-itens li { position: relative; padding-left: 4.5mm; }
 .cat-itens li::before { content: ''; position: absolute; left: 0; top: .45em; width: 2mm; height: 2mm; border-radius: 50%; background: var(--c-salvia); }
 .cat-card-corpo[data-aperto="1"] .cat-itens { font-size: 10.5pt; gap: 1.1mm; }
+.cat-card-corpo[data-aperto="1"] .cat-card-texto { font-size: 10.5pt; }
 .cat-card-corpo[data-aperto="2"] .cat-itens { font-size: 10pt; gap: .8mm; }
 .cat-card-corpo[data-aperto="2"] h2, .cat-card-corpo[data-aperto="3"] h2 { font-size: 19pt; }
 .cat-card-corpo[data-aperto="3"] .cat-itens { font-size: 10pt; gap: .5mm; }
-.cat-card-corpo[data-aperto="3"] .cat-card-texto { -webkit-line-clamp: 1; margin-bottom: 3mm; }
+.cat-card-corpo[data-aperto="2"] .cat-card-texto, .cat-card-corpo[data-aperto="3"] .cat-card-texto { font-size: 10pt; margin-bottom: 3mm; }
 .cat-itens .cat-mais { font-style: italic; color: var(--c-cinza); }
 .cat-itens .cat-mais::before { background: var(--c-borda); }
 .cat-itens small { font-size: 9.5pt; color: var(--c-cinza); }
