@@ -323,7 +323,7 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
   -webkit-print-color-adjust: exact; print-color-adjust: exact; font-variant-numeric: lining-nums; }
 .cat-pag:last-child { break-after: auto; page-break-after: auto; }
 .cat-pag * { box-sizing: border-box; }
-.cat-pag p, .cat-pag h1, .cat-pag h2, .cat-pag h3, .cat-pag ol, .cat-pag ul { margin: 0; padding: 0; }
+.cat-pag :where(p, h1, h2, h3, ol, ul) { margin: 0; padding: 0; }   /* :where não pesa: as margens das classes abaixo valem */
 .cat-pag a { color: inherit; }
 
 /* Capa: metade de cima em creme, metade de baixo com a foto até as bordas */
