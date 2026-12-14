@@ -1180,7 +1180,12 @@ async function fotoLeve(img, lado) {
 // Kit com muitos itens ou nome longo: diminui um pouco as letras do card até caber; se ainda não couber,
 // a lista mostra os primeiros itens e "e mais N itens". Nada fica cortado nem encavalado.
 function ajustarCards(raiz) {
-  const sobra = c => c.scrollHeight > c.clientHeight + 1;
+  // sobra: o conteúdo passa da caixa ou a lista chega a menos de 4 mm da linha do preço
+  const sobra = c => {
+    const lista = c.querySelector('.cat-itens'), pe = c.querySelector('.cat-card-pe');
+    const mm = c.getBoundingClientRect().width / (c.offsetWidth || 1) * 3.78;   // 1 mm na escala da tela
+    return c.scrollHeight > c.clientHeight + 1 || (lista && pe && pe.getBoundingClientRect().top - lista.getBoundingClientRect().bottom < 3.5 * mm);
+  };
   raiz.querySelectorAll('.cat-card-corpo').forEach(c => {
     for (let passo = 0; passo < 3 && sobra(c); passo++) c.dataset.aperto = String(passo + 1);
     const lista = c.querySelector('.cat-itens');
