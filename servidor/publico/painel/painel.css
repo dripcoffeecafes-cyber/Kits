@@ -318,7 +318,7 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 @font-face { font-family: 'DM Sans'; src: url('fontes/dm-sans-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: block; }
 .cat-pag { --c-creme: #F7F5F0; --c-salvia: #4F6452; --c-salvia-claro: #E9EFE8; --c-cafe: #2B2623; --c-cinza: #5E5852; --c-borda: #C8C2B8; --c-borda-card: #D5DCD2;
   --c-serif: 'Cormorant Garamond', Georgia, serif; --c-sans: 'DM Sans', Arial, sans-serif;
-  position: relative; width: 210mm; height: 297mm; padding: 14mm 14mm 12mm; box-sizing: border-box; overflow: hidden; break-after: page; page-break-after: always;
+  position: relative; width: 210mm; height: 297mm; padding: 13mm 11mm 11mm; box-sizing: border-box; overflow: hidden; break-after: page; page-break-after: always;
   background: var(--c-creme); color: var(--c-cafe); font-family: var(--c-sans); font-size: 11pt; line-height: 1.4;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; font-variant-numeric: lining-nums; }
 .cat-pag:last-child { break-after: auto; page-break-after: auto; }
@@ -336,18 +336,18 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-capa-sub { font-size: 14pt; line-height: 1.45; color: var(--c-cinza); max-width: 160mm; margin-bottom: 7mm; }
 .cat-capa-pilulas { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
 .cat-capa-pilulas li { border: 1px solid var(--c-salvia); background: var(--c-salvia-claro); color: var(--c-salvia); border-radius: 99px; padding: 3mm 5mm; font-size: 12.5pt; font-weight: 600; text-align: center; }
-.cat-capa-foto { position: relative; overflow: hidden; background: var(--c-salvia-claro); }
-.cat-capa-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% center; }
+.cat-capa-foto { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; overflow: hidden; background: var(--c-salvia-claro); min-height: 0; }
+.cat-capa-foto img { width: 100%; height: 100%; object-fit: cover; display: block; min-height: 0; }
 
 /* Páginas internas */
 .cat-cabeca { display: flex; justify-content: space-between; align-items: baseline; font-size: 10pt; letter-spacing: .06em; color: var(--c-cinza);
   border-bottom: 1px solid var(--c-borda); padding-bottom: 2.5mm; margin-bottom: 6mm; }
-.cat-cards { display: grid; grid-template-rows: 1fr 1fr; gap: 6mm; height: calc(297mm - 14mm - 12mm - 12mm); }
+.cat-cards { display: grid; grid-template-rows: 1fr 1fr; gap: 6mm; height: calc(297mm - 13mm - 11mm - 12mm); }
 .cat-card { display: grid; grid-template-columns: auto minmax(0, 1fr); background: #fff; border: 1px solid var(--c-borda-card); border-radius: 12px; overflow: hidden;
   break-inside: avoid; page-break-inside: avoid; min-height: 0; }
 .cat-card-foto { height: 100%; aspect-ratio: 3 / 4; overflow: hidden; background: var(--c-salvia-claro); }   /* foto do kit: 3:4, a do painel */
 .cat-card-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cat-card-corpo { padding: 7mm 7mm 6mm; display: flex; flex-direction: column; min-height: 0; }
+.cat-card-corpo { padding: 6.5mm 6mm 5.5mm; display: flex; flex-direction: column; min-height: 0; }
 .cat-selo { font-size: 9.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c-salvia); margin-bottom: 2mm; }
 .cat-card h2 { font: 700 22pt/1.1 var(--c-serif); color: var(--c-cafe); margin-bottom: 3mm; }
 .cat-card-texto { font-size: 11pt; line-height: 1.4; color: var(--c-cinza); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 5mm; }
@@ -356,17 +356,17 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-itens li { position: relative; padding-left: 4.5mm; }
 .cat-itens li::before { content: ''; position: absolute; left: 0; top: .45em; width: 2mm; height: 2mm; border-radius: 50%; background: var(--c-salvia); }
 .cat-itens small { font-size: 9.5pt; color: var(--c-cinza); }
-.cat-card-pe { margin-top: auto; padding-top: 4mm; border-top: 1px solid var(--c-borda-card); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3mm; }
-.cat-preco { font: 700 25pt/1 var(--c-serif); color: var(--c-cafe); white-space: nowrap; }
+.cat-card-pe { margin-top: auto; padding-top: 4mm; border-top: 1px solid var(--c-borda-card); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2mm; }
+.cat-preco { font: 700 23pt/1 var(--c-serif); color: var(--c-cafe); white-space: nowrap; }
 .cat-consulta { font-size: 15pt; }
-.cat-link { background: var(--c-salvia-claro); border: 1px solid var(--c-salvia); color: var(--c-salvia) !important; text-decoration: none; border-radius: 99px; padding: 2.6mm 4mm; font-size: 10.5pt; font-weight: 600; white-space: nowrap; }
+.cat-link { background: var(--c-salvia-claro); border: 1px solid var(--c-salvia); color: var(--c-salvia) !important; text-decoration: none; border-radius: 99px; padding: 2.2mm 3.4mm; font-size: 10pt; font-weight: 600; white-space: nowrap; }
 
 /* Blocos da página final (e do lugar vazio quando o número de kits é ímpar) */
 .cat-card-bloco { grid-template-columns: 1fr; display: flex; align-items: center; padding: 8mm 9mm; background: var(--c-salvia-claro); border-color: var(--c-salvia); }
 .cat-card-bloco .cat-bloco { border: 0; padding: 0; background: none; width: 100%; }
 .cat-card-bloco .cat-passos { grid-template-columns: 1fr; gap: 6mm; }
 .cat-card-bloco .cat-passos li { flex-direction: row; align-items: center; }
-.cat-fim-corpo { display: flex; flex-direction: column; gap: 6mm; height: calc(297mm - 14mm - 12mm - 12mm); }
+.cat-fim-corpo { display: flex; flex-direction: column; gap: 6mm; height: calc(297mm - 13mm - 11mm - 12mm); }
 .cat-bloco { background: #fff; border: 1px solid var(--c-borda-card); border-radius: 12px; padding: 8mm 9mm; }
 .cat-bloco h3 { font: 700 26pt/1.05 var(--c-serif); margin-bottom: 4mm; }
 .cat-bloco p { font-size: 13pt; line-height: 1.45; color: var(--c-cafe); }

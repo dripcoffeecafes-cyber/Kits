@@ -1043,7 +1043,9 @@ const resumoDoKit = t => String(t || '').split(/\n+/).map(s => s.trim()).find(s 
 function montarCatalogo(comPreco) {
   const kits = kitsDaLoja().sort((a, b) => precoKit(a) - precoKit(b));
   const cookie = E.dados.produtos.find(p => /cookie/i.test(p.nome) && p.preco > 0);
-  const capaFoto = (E.dados.site?.capaLarga?.url) || E.dados.lugares?.find(l => l.id === 'capaLarga')?.padrao || kits[kits.length - 1]?.fotoUrl || '';
+  // Capa: as fotos dos dois kits mais completos (os de maior preço), lado a lado. As fotos dos kits são 3:4 e
+  // a metade de baixo da capa tem duas colunas quase exatamente 3:4: nada fica cortado nem desfocado.
+  const capaFotos = kits.slice(-2).reverse().map(k => k.fotoUrl);
   const seta = '<span aria-hidden="true">→</span>';
   const cabeca = n => `<header class="cat-cabeca"><span>Blooming Club • Kits de Presente</span><span>${n}</span></header>`;
 
@@ -1054,7 +1056,7 @@ function montarCatalogo(comPreco) {
         <p class="cat-capa-sub">Kits com cafés especiais acima de 85 pontos, xícaras e acessórios. A gente monta, coloca o seu cartão sem custo e entrega.</p>
         <ul class="cat-capa-pilulas"><li>Cafés acima de 85 pontos</li><li>Deixe o kit do seu jeito</li><li>Cartão sem custo</li><li>Entrega agendada em Erechim</li></ul>
       </div>
-      <div class="cat-capa-foto">${capaFoto ? `<img src="${esc(capaFoto)}" alt="">` : ''}</div>
+      <div class="cat-capa-foto">${capaFotos.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>
     </section>`;
 
   const itensDoKit = k => k.itens.map(it => ({ it, p: produto(it.produto) })).filter(x => x.p)
@@ -1133,7 +1135,7 @@ async function imprimirCatalogo(comPreco) {
     Promise.all([...el.querySelectorAll('img')].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))),
     new Promise(r => setTimeout(r, 10000)),
   ]);
-  await Promise.all([...el.querySelectorAll('img')].map(img => fotoLeve(img, img.closest('.cat-capa-foto') ? 1800 : 1000)));
+  await Promise.all([...el.querySelectorAll('img')].map(img => fotoLeve(img, 1000)));
   document.body.classList.add('imprimindo');
   const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
   window.addEventListener('afterprint', fim);
