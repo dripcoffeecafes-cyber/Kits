@@ -343,10 +343,12 @@ dialog.folha::backdrop { background: rgba(29, 29, 27, .55); }
 .cat-cabeca { display: flex; justify-content: space-between; align-items: baseline; font-size: 10pt; letter-spacing: .06em; color: var(--c-cinza);
   border-bottom: 1px solid var(--c-borda); padding-bottom: 2.5mm; margin-bottom: 6mm; }
 .cat-cards { display: grid; grid-template-rows: 1fr 1fr; gap: 6mm; height: calc(297mm - 13mm - 11mm - 12mm); }
-.cat-card { display: grid; grid-template-columns: auto minmax(0, 1fr); background: #fff; border: 1px solid var(--c-borda-card); border-radius: 12px; overflow: hidden;
+.cat-card { display: grid; grid-template-columns: 44% minmax(0, 1fr); background: #fff; border: 1px solid var(--c-borda-card); border-radius: 12px; overflow: hidden;
   break-inside: avoid; page-break-inside: avoid; min-height: 0; }
-.cat-card-foto { height: 100%; aspect-ratio: 3 / 4; overflow: hidden; background: var(--c-salvia-claro); }   /* foto do kit: 3:4, a do painel */
-.cat-card-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Foto do kit inteira (só a parte nítida), com moldura fina: filete claro, passe-partout branco e sombra leve */
+.cat-card-foto { display: flex; align-items: center; justify-content: center; padding: 6mm 5mm 6mm 6mm; min-height: 0; min-width: 0; background: var(--c-creme); border-right: 1px solid var(--c-borda-card); }
+.cat-card-foto img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain;
+  padding: 1.6mm; background: #fff; border: 1px solid var(--c-borda); border-radius: 6px; box-shadow: 0 1.5mm 4mm rgba(43, 38, 35, .10); }
 .cat-card-corpo { padding: 6.5mm 6mm 5.5mm; display: flex; flex-direction: column; min-height: 0; }
 .cat-selo { font-size: 9.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c-salvia); margin-bottom: 2mm; }
 .cat-card h2 { font: 700 22pt/1.1 var(--c-serif); color: var(--c-cafe); margin-bottom: 3mm; }

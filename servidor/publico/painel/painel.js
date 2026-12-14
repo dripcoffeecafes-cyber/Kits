@@ -1040,12 +1040,59 @@ const emGrupos = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) 
 const linkKit = k => `https://${CAT_SITE}/?${CAT_UTM}#kit/${encodeURIComponent(k.id)}`;
 // Descrição curta: só o 1º parágrafo (as observações com * ficam de fora); o corte em 2 linhas é do CSS
 const resumoDoKit = t => String(t || '').split(/\n+/).map(s => s.trim()).find(s => s && !s.startsWith('*')) || '';
-function montarCatalogo(comPreco) {
+// Fotos dos kits no catálogo (Adriano, 14/12): quando a foto não estava no formato, o painel completou as sobras
+// com a própria foto desfocada e escurecida. No catálogo isso parece mancha: medimos a nitidez de cada linha e coluna,
+// cortamos só as faixas desfocadas das bordas e a foto entra inteira, com moldura fina. Na capa, só fotos sem faixa.
+async function carregarFoto(url) {
+  const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url; await im.decode(); return im;
+}
+function parteNitida(im) {
+  const W = 150, H = Math.round(150 * im.naturalHeight / im.naturalWidth);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0, W, H);
+  const px = g.getImageData(0, 0, W, H).data;
+  const L = (x, y) => { const i = (y * W + x) * 4; return px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11; };
+  const lap = (x, y) => Math.abs(4 * L(x, y) - L(x - 1, y) - L(x + 1, y) - L(x, y - 1) - L(x, y + 1));
+  const linhas = [], colunas = [];
+  for (let y = 1; y < H - 1; y++) { let t = 0; for (let x = 1; x < W - 1; x++) t += lap(x, y); linhas.push(t / (W - 2)); }
+  for (let x = 1; x < W - 1; x++) { let t = 0; for (let y = 1; y < H - 1; y++) t += lap(x, y); colunas.push(t / (H - 2)); }
+  // faixa da borda com nitidez abaixo de 35% da nitidez típica da foto; só conta se tiver 3% ou mais, e no máximo 35%
+  const faixa = a => {
+    const corte = [...a].sort((p, q) => p - q)[Math.floor(a.length * 0.6)] * 0.35, max = Math.floor(a.length * 0.35);
+    let i = 0, j = 0;
+    while (i < max && a[i] < corte) i++;
+    while (j < max && a[a.length - 1 - j] < corte) j++;
+    const min = a.length * 0.03;
+    return [i >= min ? (i + 1) / (a.length + 2) : 0, j >= min ? (j + 1) / (a.length + 2) : 0];
+  };
+  const [cima, baixo] = faixa(linhas), [esq, dir] = faixa(colunas);
+  return { x: esq, y: cima, w: 1 - esq - dir, h: 1 - cima - baixo, limpa: !(cima || baixo || esq || dir) };
+}
+function jpeg(im, r, lado) {
+  const sw = im.naturalWidth * r.w, sh = im.naturalHeight * r.h, k = Math.min(1, lado / Math.max(sw, sh));
+  const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext('2d').drawImage(im, im.naturalWidth * r.x, im.naturalHeight * r.y, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+// kit.id -> { url (só a parte nítida, leve), limpa (sem faixa desfocada), inteira (a foto toda, leve, para a capa) }
+async function fotosDoCatalogo(kits) {
+  const fotos = new Map();
+  await Promise.all(kits.map(async k => {
+    try {
+      const im = await carregarFoto(k.fotoUrl), r = parteNitida(im);
+      fotos.set(k.id, { url: jpeg(im, r, 1100), limpa: r.limpa, inteira: jpeg(im, { x: 0, y: 0, w: 1, h: 1 }, 1100) });
+    } catch { fotos.set(k.id, { url: k.fotoUrl, limpa: false, inteira: k.fotoUrl }); }
+  }));
+  return fotos;
+}
+function montarCatalogo(comPreco, fotos = new Map()) {
   const kits = kitsDaLoja().sort((a, b) => precoKit(a) - precoKit(b));
+  const fotoDo = k => fotos.get(k.id)?.url || k.fotoUrl;
   const cookie = E.dados.produtos.find(p => /cookie/i.test(p.nome) && p.preco > 0);
-  // Capa: as fotos dos dois kits mais completos (os de maior preço), lado a lado. As fotos dos kits são 3:4 e
-  // a metade de baixo da capa tem duas colunas quase exatamente 3:4: nada fica cortado nem desfocado.
-  const capaFotos = kits.slice(-2).reverse().map(k => k.fotoUrl);
+  // Capa: as fotos dos dois kits mais completos (os de maior preço) entre os que não têm faixa desfocada, lado a lado.
+  // As fotos são 3:4 e a metade de baixo da capa tem duas colunas quase exatamente 3:4: nada fica cortado.
+  const limpas = kits.filter(k => fotos.get(k.id)?.limpa);
+  const capaFotos = (limpas.length >= 2 ? limpas : kits).slice(-2).reverse().map(k => fotos.get(k.id)?.inteira || k.fotoUrl);
   const seta = '<span aria-hidden="true">→</span>';
   const cabeca = n => `<header class="cat-cabeca"><span>Blooming Club • Kits de Presente</span><span>${n}</span></header>`;
 
@@ -1062,7 +1109,7 @@ function montarCatalogo(comPreco) {
   const itensDoKit = k => k.itens.map(it => ({ it, p: produto(it.produto) })).filter(x => x.p)
     .map(({ it, p }) => `<li>${it.qtd > 1 ? `${it.qtd}× ` : ''}${esc(p.nome)}${p.moagem ? ' <small>(em grãos ou moído)</small>' : ''}</li>`).join('');
   const card = k => `<article class="cat-card">
-      <div class="cat-card-foto"><img src="${esc(k.fotoUrl)}" alt=""></div>
+      <div class="cat-card-foto"><img src="${esc(fotoDo(k))}" alt=""></div>
       <div class="cat-card-corpo">
         ${k.selo ? `<p class="cat-selo">${esc(k.selo)}</p>` : ''}
         <h2>${esc(k.nome)}</h2>
@@ -1123,12 +1170,12 @@ async function fotoLeve(img, lado) {
   } catch { /* fica a foto original */ }
 }
 async function imprimirCatalogo(comPreco) {
-  const { html, kits } = montarCatalogo(comPreco);
-  if (!kits) { aviso('Nenhum kit na loja ainda: ligue um kit, com foto e preço, para gerar o catálogo.'); return; }
+  if (!kitsDaLoja().length) { aviso('Nenhum kit na loja ainda: ligue um kit, com foto e preço, para gerar o catálogo.'); return; }
+  aviso('Montando o catálogo…');
+  const { html } = montarCatalogo(comPreco, await fotosDoCatalogo(kitsDaLoja()));
   let el = $('#catalogo');
   if (!el) { el = document.createElement('div'); el.id = 'catalogo'; document.body.append(el); }
   el.innerHTML = html;
-  aviso('Montando o catálogo…');
   // espera as fotos carregarem (no máximo 10 s) e troca cada uma por um JPEG no tamanho em que aparece:
   // o PDF fica leve para mandar no WhatsApp (as fotos originais deixavam o arquivo com quase 20 MB)
   await Promise.race([
