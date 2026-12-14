@@ -1223,12 +1223,15 @@ async function imprimirCatalogo(comPreco) {
   aviso('Montando o catálogo…');
   const { html } = montarCatalogo(comPreco, await fotosDoCatalogo(kitsDaLoja()));
   if (w && !w.closed) {
+    // a janela é montada pelo DOM (sem document.write), com o estilo do painel
     const d = w.document;
-    d.open();
-    d.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${CAT_TITULO}</title><link rel="stylesheet" href="${location.origin}/painel/painel.css"></head><body class="catalogo-janela imprimindo"><div id="catalogo">${html.replaceAll('src="logo.svg"', `src="${location.origin}/painel/logo.svg"`)}</div></body></html>`);
-    d.close();
-    const css = d.querySelector('link[rel="stylesheet"]');
-    if (!css.sheet) await new Promise(r => { css.onload = css.onerror = r; setTimeout(r, 8000); });
+    d.title = CAT_TITULO;
+    const css = d.createElement('link'); css.rel = 'stylesheet'; css.href = `${location.origin}/painel/painel.css`;
+    const carregou = new Promise(r => { css.onload = css.onerror = r; setTimeout(r, 8000); });
+    d.head.append(css);
+    d.body.className = 'catalogo-janela imprimindo';
+    d.body.innerHTML = `<div id="catalogo">${html.replaceAll('src="logo.svg"', `src="${location.origin}/painel/logo.svg"`)}</div>`;
+    await carregou;
     await prepararCatalogo(d, d.getElementById('catalogo'));
     w.focus(); w.print();
     return;
