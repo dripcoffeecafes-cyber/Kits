@@ -22,7 +22,7 @@ const API = (() => {
 
 // ---------------- Estado ----------------
 const s = {
-  kits: [], site: {}, oferta: [], ofertaVista: false, carregado: false, falhou: false,
+  kits: [], site: {}, oferta: [], ofertaTextos: {}, ofertaVista: false, carregado: false, falhou: false,
   modo: 'vitrine', passo: 1,
   kitId: null, escolha: { itens: {}, extras: {} }, moagens: {},
   cartao: { ligado: false, para: '', de: '', msg: '' },
@@ -867,6 +867,11 @@ $$('[data-whats-numero]').forEach(a => { a.textContent = `WhatsApp ${LOJA.whatsa
 // ---------------- Janela "Quer incluir?" ----------------
 // Ligada e montada no painel (Ajustes > Janela antes de fechar): até 3 produtos, pelo preço avulso, uma vez por pedido.
 // Café incluído pede a moagem ali mesmo (a moagem é sempre escolha do cliente).
+// Texto padrão (Adriano, 14/12): benefício para quem recebe e o momento certo; a equipe troca no painel.
+const OFERTA_PADRAO = {
+  titulo: 'Deixe o presente ainda mais especial',
+  sub: 'Um último toque antes de fechar. Vai montado junto, no mesmo kit.',
+};
 const ofertaDoKit = () => (kitDaConta()?.opcionais || []).filter(o => s.oferta.some(x => x.id === o.id));
 function abrirOferta() {
   renderOferta();
@@ -885,13 +890,15 @@ function renderOferta() {
   if (!t) return;
   const lista = ofertaDoKit();
   $('#ofertaKit').textContent = t.kit.nome;
+  $('#ofertaTitulo').textContent = s.ofertaTextos.titulo || OFERTA_PADRAO.titulo;
+  $('#ofertaSub').textContent = s.ofertaTextos.sub || OFERTA_PADRAO.sub;
   $('#ofertaItens').innerHTML = lista.map(o => {
     const dentro = !!s.escolha.extras[o.id];
     return `<li class="kl ${dentro ? 'on' : ''}">
       ${miniatura(o.foto, o.nome, 'kl-foto oferta-foto')}
       <div class="kl-corpo">
         <span class="kl-nome">${esc(o.nome)}</span>
-        <small class="kl-nota">${dentro ? 'Incluído no kit' : `+ ${dinheiro(o.preco)} por kit`}</small>
+        <small class="kl-nota">${dentro ? `Incluído no kit · + ${dinheiro(o.preco)}` : `+ ${dinheiro(o.preco)} por kit`}</small>
         ${dentro && o.moagem && !t.kit.itens.some(i => i.id === o.id) ? `<div class="moagens" role="radiogroup" aria-label="Moagem de ${esc(o.nome)}">${MOAGENS.map(m => {
           const on = s.moagens[o.id] === m.nome;
           return `<button type="button" role="radio" class="moagem ${on ? 'on' : ''}" aria-checked="${on}" data-oferta-moagem="${esc(m.nome)}" data-oferta-produto="${esc(o.id)}" title="${esc(m.nome)}">${esc(m.curto)}</button>`;
@@ -906,9 +913,10 @@ function renderOferta() {
   const incluiu = lista.some(o => s.escolha.extras[o.id]);
   const falta = ofertaSemMoagem().length;
   const b = $('#ofertaSeguir');
+  b.hidden = !incluiu;
   b.classList.toggle('esperando', falta > 0);
   b.classList.toggle('pilula-whats', !falta);
-  b.textContent = falta ? 'Escolha a moagem do café' : 'Pedir pelo WhatsApp';
+  b.textContent = falta ? 'Escolha a moagem do café' : `Incluir e pedir pelo WhatsApp`;
   $('#ofertaNao').hidden = incluiu;
 }
 $('#folhaOferta').addEventListener('click', e => {
@@ -952,9 +960,10 @@ async function buscarCatalogo() {
   }
 }
 function aplicarCatalogo({ kits, site, oferta }) {
+  const of = Array.isArray(oferta) ? { produtos: oferta } : oferta || {};
   const primeira = !s.carregado;
   const fotosMudaram = JSON.stringify(site || {}) !== JSON.stringify(s.site);
-  s.kits = kits; s.site = site || {}; s.oferta = Array.isArray(oferta) ? oferta : []; s.carregado = true; s.falhou = false;
+  s.kits = kits; s.site = site || {}; s.oferta = Array.isArray(of.produtos) ? of.produtos : []; s.ofertaTextos = { titulo: of.titulo || '', sub: of.sub || '' }; s.carregado = true; s.falhou = false;
   if (fotosMudaram) renderVagas();
   if (primeira) lerRascunho();
   if (s.kitId && !acharKit(s.kitId)) { s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; }
@@ -974,7 +983,7 @@ async function carregar() {
   try {
     const d = await buscarCatalogo();
     aplicarCatalogo(d);
-    try { localStorage.setItem(LS_CATALOGO, JSON.stringify({ em: Date.now(), kits: d.kits, site: d.site || {}, oferta: d.oferta || [] })); } catch { /* sem armazenamento */ }
+    try { localStorage.setItem(LS_CATALOGO, JSON.stringify({ em: Date.now(), kits: d.kits, site: d.site || {}, oferta: d.oferta || {} })); } catch { /* sem armazenamento */ }
   } catch (err) {
     console.error(err);
     if (mostrou) return;

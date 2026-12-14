@@ -545,4 +545,5 @@ body[data-etapa="enviado"] .barra { display: none; }
 .oferta-foto { width: 56px; height: 56px; border-radius: 10px; object-fit: contain; background: var(--cinza); flex: none; font-size: 18px; }
 .oferta-lista .moagens { margin-top: 6px; }
 .oferta-valores { margin: 0 0 12px; }
-.oferta-nao { display: block; width: 100%; margin-top: 4px; color: var(--tinta-2); text-align: center; }
+#folhaOferta h2 { margin-bottom: 4px; }
+.oferta-sub { margin: 0 48px 14px 0; color: var(--tinta-2); font-size: 14.5px; line-height: 1.4; }

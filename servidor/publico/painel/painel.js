@@ -903,6 +903,8 @@ function blocoOferta() {
       <p class="muted">Quando o cliente toca em <b>Pedir pelo WhatsApp</b>, abre uma janela com até ${MAX_OFERTA} produtos para incluir no kit, pelo preço avulso. Aparece uma vez por pedido.</p>
       <form id="formOferta" novalidate>
         <label class="marcar marcar-solta"><input type="checkbox" name="ligada" ${of.ligada ? 'checked' : ''}><span class="marcar-texto"><b>Janela ligada na loja</b><small>Desligada, a loja fecha direto, como sempre.</small></span></label>
+        <label class="campo"><span>Título <small>(vazio = o padrão)</small></span><input name="titulo" maxlength="60" autocomplete="off" value="${esc(of.titulo || '')}" placeholder="Deixe o presente ainda mais especial"></label>
+        <label class="campo"><span>Frase de apoio <small>(vazio = a padrão)</small></span><input name="sub" maxlength="140" autocomplete="off" value="${esc(of.sub || '')}" placeholder="Um último toque antes de fechar. Vai montado junto, no mesmo kit."></label>
         ${comPreco.length ? `<p class="muted oferta-conta">Produtos na janela (<span data-n-oferta>${escolhidos.size}</span> de ${MAX_OFERTA}):</p>
         <ul class="linhas oferta-lista">${comPreco.map(p => `
           <li><label class="oferta-item">
@@ -966,7 +968,7 @@ $('#abaAjustes').addEventListener('submit', async e => {
     const ligada = f.ligada.checked;
     const produtos = $$('input[name="produto"]:checked', f).map(i => i.value);
     try {
-      await api('PUT', 'oferta', { ligada, produtos });
+      await api('PUT', 'oferta', { ligada, produtos, titulo: f.titulo.value.trim(), sub: f.sub.value.trim() });
       await carregar();
       aviso(ligada ? 'Janela ligada. Na loja ela aparece em até 1 minuto.' : 'Janela salva e desligada na loja.');
     } catch (err) { falhou(err); }

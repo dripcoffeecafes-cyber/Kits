@@ -145,13 +145,18 @@ async function fotosDoSite(env, base) {
 }
 // Janela "Quer incluir?" (Ajustes do painel): só sai com ela ligada e com produtos de preço avulso.
 async function ofertaPublica(env, base) {
-  const [rl, rp] = await env.DB.batch([
+  const [rl, rt, rp] = await env.DB.batch([
     env.DB.prepare(`SELECT valor FROM ajustes WHERE chave = 'oferta_ligada'`),
+    env.DB.prepare(`SELECT chave, valor FROM textos WHERE chave IN ('oferta_titulo', 'oferta_sub')`),
     env.DB.prepare(`SELECT p.id, p.nome, p.preco, p.foto, p.foto_fixa, p.moagem FROM oferta o JOIN produtos p ON p.id = o.produto_id
                      WHERE p.apagado_em IS NULL AND p.preco > 0 ORDER BY o.ordem LIMIT ${MAX_OFERTA}`),
   ]);
-  if (!rl.results[0]?.valor) return [];
-  return rp.results.map(p => ({ id: p.id, nome: p.nome, preco: p.preco, moagem: !!p.moagem, foto: fotoDoProduto(env, base, p) }));
+  if (!rl.results[0]?.valor || !rp.results.length) return { produtos: [], titulo: '', sub: '' };
+  const t = Object.fromEntries(rt.results.map(x => [x.chave, x.valor]));
+  return {
+    produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, preco: p.preco, moagem: !!p.moagem, foto: fotoDoProduto(env, base, p) })),
+    titulo: t.oferta_titulo || '', sub: t.oferta_sub || '',
+  };
 }
 async function catalogo(request, env) {
   const base = new URL(request.url).origin;
@@ -189,7 +194,7 @@ async function criarPedido(request, env) {
   if (!ID_KIT.test(kitId)) throw new Recusa(400, 'Escolha um kit.');
   const base = new URL(request.url).origin;
   const [[cru], oferta] = await Promise.all([kitsPublicos(env, base, kitId), ofertaPublica(env, base)]);
-  const kit = comOferta(cru, oferta);
+  const kit = comOferta(cru, oferta.produtos);
   if (!kit) throw new Recusa(409, 'Este kit saiu da loja. Atualize a página e escolha de novo.');
 
   const v = valorDoKit(kit, c.escolha);
@@ -345,7 +350,7 @@ const sessao = a => (!a || a.situacao === 'bloqueado' ? { situacao: 'sem' }
 // ---------------- Painel: dados ----------------
 async function dadosDoPainel(request, env, aparelho) {
   const base = new URL(request.url).origin;
-  const [rp, rk, ri, rped, rap, raj, rof] = await env.DB.batch([
+  const [rp, rk, ri, rped, rap, raj, rof, rtx] = await env.DB.batch([
     env.DB.prepare(`SELECT id, nome, categoria, preco, custo, foto, foto_fixa, moagem FROM produtos WHERE apagado_em IS NULL ORDER BY nome COLLATE NOCASE`),
     env.DB.prepare(
       `SELECT k.id, k.nome, k.texto, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
@@ -355,6 +360,7 @@ async function dadosDoPainel(request, env, aparelho) {
     env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
     env.DB.prepare(`SELECT chave, valor FROM ajustes`),
     env.DB.prepare(`SELECT produto_id FROM oferta ORDER BY ordem`),
+    env.DB.prepare(`SELECT chave, valor FROM textos WHERE chave IN ('oferta_titulo', 'oferta_sub')`),
   ]);
   const porKit = new Map();
   for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
@@ -368,7 +374,8 @@ async function dadosDoPainel(request, env, aparelho) {
     categorias: CATEGORIAS,
     moagens: MOAGENS,
     taxas: Object.fromEntries(raj.results.filter(a => a.chave !== 'oferta_ligada').map(a => [a.chave, a.valor])),
-    oferta: { ligada: !!raj.results.find(a => a.chave === 'oferta_ligada')?.valor, produtos: rof.results.map(o => o.produto_id) },
+    oferta: { ligada: !!raj.results.find(a => a.chave === 'oferta_ligada')?.valor, produtos: rof.results.map(o => o.produto_id),
+      titulo: rtx.results.find(x => x.chave === 'oferta_titulo')?.valor || '', sub: rtx.results.find(x => x.chave === 'oferta_sub')?.valor || '' },
     produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, categoria: p.categoria, preco: p.preco, custo: p.custo, foto: p.foto || '', fotoUrl: fotoDoProduto(env, base, p), moagem: !!p.moagem })),
     kits: rk.results.map(k => {
       const ls = porKit.get(k.id) || [];
@@ -446,7 +453,11 @@ async function salvarOferta(request, env, aparelho) {
   const ligada = !!c.ligada;
   if (ligada && !lista.length) throw new Recusa(400, 'Escolha pelo menos um produto com preço para ligar a janela.');
   const t = agora();
+  const salvarTexto = (chave, v) => env.DB.prepare(`INSERT INTO textos (chave, valor, atualizado_em, atualizado_por) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT(chave) DO UPDATE SET valor = ?2, atualizado_em = ?3, atualizado_por = ?4`).bind(chave, v, t, aparelho.nome);
   await env.DB.batch([
+    salvarTexto('oferta_titulo', texto(c.titulo, 60)),
+    salvarTexto('oferta_sub', texto(c.sub, 140)),
     env.DB.prepare('DELETE FROM oferta'),
     ...lista.map((id, i) => env.DB.prepare('INSERT INTO oferta (produto_id, ordem) VALUES (?, ?)').bind(id, i)),
     env.DB.prepare(`INSERT INTO ajustes (chave, valor, atualizado_em, atualizado_por) VALUES ('oferta_ligada', ?1, ?2, ?3)
