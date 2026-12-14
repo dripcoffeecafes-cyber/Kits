@@ -815,7 +815,7 @@ form.addEventListener('submit', async e => {
   if (contato.replace(/\D/g, '').length < 10) { erro.textContent = 'Digite o seu WhatsApp com DDD.'; form.contato.focus(); return; }
   const obs = form.obs.value.trim().slice(0, 400);
   // Janela "Quer incluir?" (ligada no painel): aparece uma vez por pedido, antes de mandar para o WhatsApp
-  if (!s.ofertaVista && ofertaDoKit().some(o => !s.escolha.extras[o.id])) { abrirOferta(); return; }
+  if (!s.ofertaVista && candidatosOferta().length) { abrirOferta(); return; }
 
   const botao = $('#enviar');
   s.enviando = true; botao.disabled = true; botao.textContent = 'Enviando…';
@@ -872,8 +872,18 @@ const OFERTA_PADRAO = {
   titulo: 'Deixe o presente ainda mais especial',
   sub: 'Um último toque antes de fechar. Vai montado junto, no mesmo kit.',
 };
-const ofertaDoKit = () => (kitDaConta()?.opcionais || []).filter(o => s.oferta.some(x => x.id === o.id));
+// Só oferece o que ainda não está no kit (Adriano, 14/12): nem item que já vem nele, nem o que o cliente já acrescentou.
+// A lista é fixada ao abrir, para o item não sumir quando o cliente toca em "+" na própria janela.
+let listaOferta = [];
+const ofertaDoKit = () => (kitDaConta()?.opcionais || []).filter(o => listaOferta.includes(o.id));
+function candidatosOferta() {
+  const kit = kitAtual();
+  if (!kit) return [];
+  const noKit = new Set(kit.itens.map(i => i.id));
+  return s.oferta.map(o => o.id).filter(id => !noKit.has(id) && !s.escolha.extras[id]);
+}
 function abrirOferta() {
+  listaOferta = candidatosOferta();
   renderOferta();
   const d = $('#folhaOferta');
   if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
@@ -899,7 +909,7 @@ function renderOferta() {
       <div class="kl-corpo">
         <span class="kl-nome">${esc(o.nome)}</span>
         <small class="kl-nota">${dentro ? `Incluído no kit · + ${dinheiro(o.preco)}` : `+ ${dinheiro(o.preco)} por kit`}</small>
-        ${dentro && o.moagem && !t.kit.itens.some(i => i.id === o.id) ? `<div class="moagens" role="radiogroup" aria-label="Moagem de ${esc(o.nome)}">${MOAGENS.map(m => {
+        ${dentro && o.moagem ? `<div class="moagens" role="radiogroup" aria-label="Moagem de ${esc(o.nome)}">${MOAGENS.map(m => {
           const on = s.moagens[o.id] === m.nome;
           return `<button type="button" role="radio" class="moagem ${on ? 'on' : ''}" aria-checked="${on}" data-oferta-moagem="${esc(m.nome)}" data-oferta-produto="${esc(o.id)}" title="${esc(m.nome)}">${esc(m.curto)}</button>`;
         }).join('')}</div>` : ''}
