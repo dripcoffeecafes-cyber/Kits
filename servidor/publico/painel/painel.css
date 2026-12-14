@@ -332,7 +332,7 @@ body.catalogo-medindo #catalogo { display: block; position: absolute; left: -100
 .cat-pag a { color: inherit; }
 
 /* Capa: metade de cima em creme, metade de baixo com a foto até as bordas */
-.cat-capa { padding: 0; display: grid; grid-template-rows: 55% 45%; }
+.cat-capa { padding: 0; display: grid; grid-template-rows: 50% 50%; }
 .cat-capa-topo { padding: 12mm 16mm 10mm; display: flex; flex-direction: column; }
 .cat-capa-barra { display: flex; justify-content: space-between; align-items: center; }
 .cat-capa .cat-logo { width: 42mm; height: auto; }
@@ -341,15 +341,13 @@ body.catalogo-medindo #catalogo { display: block; position: absolute; left: -100
 .cat-capa-sub { font-size: 13pt; line-height: 1.45; color: var(--c-cinza); max-width: 170mm; margin-bottom: 6mm; }
 .cat-capa-pilulas { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
 .cat-capa-pilulas li { border: 1px solid var(--c-salvia); background: var(--c-salvia-claro); color: var(--c-salvia); border-radius: 99px; padding: 3mm 5mm; font-size: 12.5pt; font-weight: 600; text-align: center; }
-.cat-capa-pilulas { max-width: 78mm; grid-template-columns: 1fr; gap: 2.5mm; }
-.cat-capa-pilulas li { white-space: nowrap; padding: 2.4mm 4mm; font-size: 11.5pt; }   /* à esquerda: a foto sobe pela direita */
-/* Metade de baixo: faixa verde; a moldura (96 × 128 mm, foto 3:4) sobe uns 8 mm no creme e liga as duas metades */
-.cat-capa-foto { position: relative; background: var(--c-salvia-claro); border-top: 1px solid var(--c-salvia); min-height: 0; }
-.cat-capa-legenda { position: absolute; left: 16mm; bottom: 16mm; width: 72mm; }
-.cat-capa-legenda p { font: 500 italic 19pt/1.2 var(--c-serif); color: var(--c-cafe); margin-bottom: 4mm; }
-.cat-capa-legenda a { font-size: 11pt; font-weight: 600; color: var(--c-salvia); text-decoration: none; letter-spacing: .02em; }
-.cat-capa-moldura { position: absolute; right: 16mm; bottom: 14mm; width: 96mm; height: 128mm; padding: 2.2mm; background: #fff;
-  border: 1px solid var(--c-borda); border-radius: 8px; box-shadow: 0 2.5mm 7mm rgba(43, 38, 35, .16); }
+/* Metade de baixo: faixa verde com a foto do kit inteira, em moldura fina, toda dentro da faixa (nada cruza a borda) */
+.cat-capa-foto { background: var(--c-salvia-claro); min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 10mm; padding: 12mm 16mm; }
+.cat-capa-legenda { flex: 1; }
+.cat-capa-legenda p { font: 500 italic 21pt/1.2 var(--c-serif); color: var(--c-cafe); margin-bottom: 5mm; }
+.cat-capa-legenda a { font-size: 11.5pt; font-weight: 600; color: var(--c-salvia); text-decoration: none; letter-spacing: .02em; }
+.cat-capa-moldura { flex: none; height: 100%; aspect-ratio: 3 / 4; padding: 2.2mm; background: #fff;
+  border: 1px solid var(--c-borda); border-radius: 8px; box-shadow: 0 2mm 6mm rgba(43, 38, 35, .14); }
 .cat-capa-moldura img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 4px; }
 
 /* Páginas internas */
