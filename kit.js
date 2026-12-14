@@ -334,17 +334,11 @@ function listaDoKit(t) {
     ${t.itens.map(l => `<li>${miniatura(t.kit.itens.find(i => i.id === l.id)?.foto || t.kit.opcionais.find(o => o.id === l.id)?.foto, l.nome, 'kit-item-foto')}
       <span class="kit-item-nome">${esc(l.nome)}${l.moagemNome ? `<small>${esc(moagemCurta(l.moagemNome))}</small>` : ''}${l.extra ? '<small>acrescentado por você</small>' : l.aMais ? `<small>${l.aMais} a mais, por você</small>` : ''}</span>
       <span class="kit-item-qtd">${l.qtd}×</span></li>`).join('')}
-    ${t.retirados.map(l => `<li class="kit-fora"><span class="kit-item-foto sem-foto" aria-hidden="true">−</span>
-      <span class="kit-item-nome">${esc(l.nome)}<small>retirado do kit</small></span><span class="kit-item-qtd">${l.qtd}×</span></li>`).join('')}
   </ul>`;
 }
+// Revisão do cliente: só o que está no kit e o valor final (Adriano, 14/12). Retirados seguem na mensagem do pedido.
 function linhasValores(t) {
-  const partes = t.mudou
-    ? `<div class="valor-linha"><span>${esc(t.kit.nome)}</span><b>${dinheiro(t.kit.preco)}</b></div>
-       ${t.retirado ? `<div class="valor-linha"><span>Itens retirados</span><b>− ${dinheiro(t.retirado)}</b></div>` : ''}
-       ${t.incluido ? `<div class="valor-linha"><span>Itens acrescentados</span><b>+ ${dinheiro(t.incluido)}</b></div>` : ''}`
-    : '';
-  return `${partes}<div class="valor-linha valor-total"><span>Valor por kit</span><strong>${dinheiro(t.valor)}</strong></div>`;
+  return `<div class="valor-linha valor-total"><span>Valor por kit</span><strong>${dinheiro(t.valor)}</strong></div>`;
 }
 function renderRevisao() {
   const t = totais();
