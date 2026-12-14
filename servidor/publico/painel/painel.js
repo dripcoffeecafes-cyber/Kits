@@ -226,9 +226,9 @@ function renderKits() {
     </li>`; }).join('')}</ul>`
     : '<div class="vazio"><b>Nenhum kit ainda</b>Cadastre o primeiro kit: foto principal, preço e o que vem nele.</div>';
   $('#abaKits').innerHTML = `
-    <div class="lista-topo">
+    <div class="lista-topo kits-topo">
       <p class="muted">A loja mostra os kits ligados, com foto e preço, nesta ordem.</p>
-      <span class="botoes-linha"><button type="button" class="btn" data-acao="catalogo">Catálogo PDF</button><button type="button" class="btn btn-cheio" data-acao="novo-kit">+ Kit</button></span>
+      <span class="botoes-linha"><button type="button" class="btn" data-acao="orcamento">Orçamento</button><button type="button" class="btn" data-acao="catalogo">Catálogo PDF</button><button type="button" class="btn btn-cheio" data-acao="novo-kit">+ Kit</button></span>
     </div>${lista}`;
 }
 $('#abaKits').addEventListener('click', async e => {
@@ -237,6 +237,7 @@ $('#abaKits').addEventListener('click', async e => {
   const id = alvo.closest('[data-id]')?.dataset.id;
   if (alvo.dataset.acao === 'novo-kit') abrirKit(null);
   else if (alvo.dataset.acao === 'catalogo') abrirFolha($('#dlgCatalogo'));
+  else if (alvo.dataset.acao === 'orcamento') abrirOrcamento();
   else if (alvo.dataset.acao === 'abrir-kit') abrirKit(E.dados.kits.find(k => k.id === id));
   else if (alvo.dataset.acao === 'subir' || alvo.dataset.acao === 'descer') {
     const kits = E.dados.kits, i = kits.findIndex(k => k.id === id), j = i + (alvo.dataset.acao === 'subir' ? -1 : 1);
@@ -1052,4 +1053,298 @@ $('#dlgCatalogo').addEventListener('click', e => {
   if (!b) return;
   $('#dlgCatalogo').close();
   imprimirCatalogo(b.dataset.catalogo === 'com');
+});
+
+// Folhas sem gravação (catálogo e orçamento): fechar pelo X ou pelo voltar do aparelho
+for (const dlg of [$('#dlgCatalogo'), $('#dlgOrcamento'), $('#dlgOrcImagem')]) {
+  dlg.addEventListener('click', e => { if (e.target.closest('[data-fechar]')) dlg.close(); });
+  dlg.addEventListener('close', () => {
+    const i = pilha.indexOf(dlg);
+    if (i >= 0) pilha.splice(i, 1);
+    const el = $('#aviso');
+    if (dlg.contains(el)) (pilha.at(-1) || document.body).appendChild(el);
+  });
+}
+
+// ---------------- Orçamento (Adriano, 13/12) ----------------
+// Igual ao "Orçar kit" do ERP, mas com os produtos, preços avulsos, custos e taxas daqui: a equipe monta um kit para um
+// cliente (do zero ou a partir de um kit da loja), vê valor, custo e margem, e manda a imagem pelo WhatsApp.
+// Valor por kit = soma do preço avulso dos itens + adicional de serviço, menos o desconto (%). Nada é gravado.
+const ORC = { base: '', qtd: {}, foto: '', titulo: '', itensBase: '' };
+const ORC_TITULO = 'Kit de presente Blooming Club';
+const lerInteiro = txt => Math.max(0, Math.min(9999, parseInt(String(txt ?? '').replace(/\D/g, ''), 10) || 0));
+function lerPct(txt) { const v = lerPreco(txt) / 100; return Math.min(100, Math.max(0, v)); }   // "10" ou "7,5" → 10 / 7.5
+function abrirOrcamento() {
+  const kits = [...E.dados.kits].filter(k => k.itens.length);
+  $('#orcBase').innerHTML = `<option value="">Do zero</option>${kits.map(k => `<option value="${esc(k.id)}">${esc(k.nome)}</option>`).join('')}`;
+  $('#orcBase').value = ORC.base && kits.some(k => k.id === ORC.base) ? ORC.base : '';
+  renderOrcamento();
+  abrirFolha($('#dlgOrcamento'));
+}
+function aplicarBase(id) {
+  const k = E.dados.kits.find(x => x.id === id);
+  ORC.base = k ? k.id : '';
+  ORC.qtd = {};
+  if (k) k.itens.forEach(i => { if (produto(i.produto)) ORC.qtd[i.produto] = (ORC.qtd[i.produto] || 0) + i.qtd; });
+  ORC.foto = k?.fotoUrl || '';
+  ORC.titulo = k?.nome || '';
+  ORC.itensBase = JSON.stringify(ORC.qtd);
+  $('#orcAdicional').value = k ? campoPreco(k.adicional) : '';
+}
+function contaOrcamento() {
+  const linhas = E.dados.produtos.filter(p => ORC.qtd[p.id]).map(p => ({ p, qtd: ORC.qtd[p.id] }));
+  const adicional = lerPreco($('#orcAdicional').value);
+  const desconto = lerPct($('#orcDesconto').value);
+  const n = Math.max(1, lerInteiro($('#orcQtd').value) || 1);
+  const semPreco = linhas.filter(l => !l.p.preco).length;
+  const cheio = adicional + linhas.reduce((t, l) => t + l.qtd * (l.p.preco || 0), 0);
+  const porKit = Math.round(cheio * (1 - desconto / 100));
+  const tx = E.dados.taxas || {}, imposto = tx.imposto || 0, cartao = tx.cartao || 0;
+  const custoProdutos = linhas.reduce((t, l) => t + l.qtd * (l.p.custo || 0), 0);
+  const semCusto = linhas.filter(l => !l.p.custo).length;
+  const vImposto = Math.round(porKit * imposto / 10000), vCartao = Math.round(porKit * cartao / 10000);
+  const custo = custoProdutos + vImposto + vCartao, margem = porKit - custo;
+  return { linhas, adicional, desconto, n, semPreco, cheio, porKit, total: porKit * n, imposto, cartao, custoProdutos, semCusto, vImposto, vCartao, custo, margem, margemPct: porKit ? margem / porKit : 0 };
+}
+function renderOrcamento() {
+  const cats = E.dados.categorias;
+  const lista = [...E.dados.produtos].sort((a, b) => cats.indexOf(a.categoria) - cats.indexOf(b.categoria) || porNome(a, b));
+  let cat = null;
+  $('#orcItens').innerHTML = lista.map(p => {
+    const q = ORC.qtd[p.id] || 0;
+    const cab = p.categoria !== cat ? `${cat === null ? '' : '</ul>'}<h3 class="cat-titulo">${esc(p.categoria)}</h3><ul class="linhas">` : '';
+    cat = p.categoria;
+    return `${cab}<li class="orc-linha${q ? ' on' : ''}" data-orc="${esc(p.id)}">
+      ${mini(p.fotoUrl, p.nome)}
+      <span class="linha-nome">${esc(p.nome)}${p.preco ? `<small>${dinheiro(p.preco)}</small>` : '<small class="atencao">sem preço avulso</small>'}</span>
+      ${contador(q, 0, 99)}
+    </li>`;
+  }).join('') + (cat === null ? '<p class="muted">Cadastre os produtos na aba Produtos.</p>' : '</ul>');
+  renderContaOrcamento();
+}
+function renderContaOrcamento() {
+  const c = contaOrcamento();
+  const m = c.semCusto || !c.porKit ? null : c;
+  $('#orcConta').innerHTML = !c.linhas.length ? '<p class="muted">Escolha os itens do kit.</p>' : `<div class="conta">
+      <div class="resumo orc-cliente">
+        <div><b>${dinheiro(c.porKit)}</b><span>Valor por kit</span></div>
+        <div><b>${dinheiro(c.total)}</b><span>Total · ${c.n} ${c.n === 1 ? 'kit' : 'kits'}</span></div>
+        ${m ? `<div><b class="${m.margem < 0 ? 'margem-ruim' : 'margem-ok'}">${dinheiro(m.margem)}</b><span>Margem por kit · ${pctMargem(m)}</span></div>` : '<div><b class="margem-ruim">—</b><span>Margem</span></div>'}
+      </div>
+      <small>Valor: produtos ${dinheiro(c.cheio - c.adicional)} + adicional ${dinheiro(c.adicional)}${c.desconto ? ` = ${dinheiro(c.cheio)}, menos ${String(c.desconto).replace('.', ',')}% de desconto` : ''}.</small>
+      ${m ? `<small>Custo por kit: produtos ${dinheiro(c.custoProdutos)} + imposto ${pct(c.imposto)} (${dinheiro(c.vImposto)}) + cartão ${pct(c.cartao)} (${dinheiro(c.vCartao)}) = ${dinheiro(c.custo)}. Só a equipe vê.</small>` : ''}
+      ${c.semCusto ? `<small class="atencao">Margem aparece quando todos os itens tiverem custo: ${c.semCusto === 1 ? 'falta 1 item' : `faltam ${c.semCusto} itens`}.</small>` : ''}
+      ${c.semPreco ? `<small class="atencao">${c.semPreco === 1 ? '1 item está' : `${c.semPreco} itens estão`} sem preço avulso e não entra no valor.</small>` : ''}
+    </div>`;
+}
+$('#orcBase').addEventListener('change', e => { aplicarBase(e.target.value); renderOrcamento(); });
+$('#orcItens').addEventListener('click', e => {
+  const b = e.target.closest('[data-passo]'), li = e.target.closest('[data-orc]');
+  if (!b || !li) return;
+  const id = li.dataset.orc, q = Math.max(0, Math.min(99, (ORC.qtd[id] || 0) + Number(b.dataset.passo)));
+  if (q) ORC.qtd[id] = q; else delete ORC.qtd[id];
+  const p = produto(id), tmp = document.createElement('ul');
+  tmp.innerHTML = `<li class="orc-linha${q ? ' on' : ''}" data-orc="${esc(id)}">${mini(p.fotoUrl, p.nome)}<span class="linha-nome">${esc(p.nome)}${p.preco ? `<small>${dinheiro(p.preco)}</small>` : '<small class="atencao">sem preço avulso</small>'}</span>${contador(q, 0, 99)}</li>`;
+  li.replaceWith(tmp.firstElementChild);
+  renderContaOrcamento();
+});
+for (const id of ['#orcAdicional', '#orcDesconto', '#orcQtd', '#orcCliente']) $(id).addEventListener('input', renderContaOrcamento);
+$('#orcLimpar').addEventListener('click', () => {
+  ORC.base = ''; ORC.qtd = {}; ORC.foto = ''; ORC.titulo = ''; ORC.itensBase = '';
+  $('#orcBase').value = ''; for (const id of ['#orcAdicional', '#orcDesconto', '#orcCliente']) $(id).value = '';
+  $('#orcQtd').value = '1';
+  renderOrcamento();
+});
+
+// Texto para colar no WhatsApp
+function textoOrcamento(c) {
+  const cliente = $('#orcCliente').value.trim();
+  const partes = [`*${ORC.titulo || ORC_TITULO}*${cliente ? ` para ${cliente}` : ''}`, ...c.linhas.map(l => `• ${l.qtd}x ${l.p.nome}`), ''];
+  partes.push(c.desconto ? `Valor por kit: ~${dinheiro(c.cheio)}~ ${dinheiro(c.porKit)} (${String(c.desconto).replace('.', ',')}% de desconto)` : `Valor por kit: ${dinheiro(c.porKit)}`);
+  if (c.n > 1) partes.push(`Quantidade: ${c.n} kits`, `*Total: ${dinheiro(c.total)}*`);
+  partes.push('', 'Orçamento válido por 10 dias.', `Pedidos: WhatsApp ${CAT_WHATS}`);
+  return partes.join('\n');
+}
+$('#orcTexto').addEventListener('click', async () => {
+  const c = contaOrcamento();
+  if (!c.linhas.length) { aviso('Escolha os itens do kit.'); return; }
+  try { await navigator.clipboard.writeText(textoOrcamento(c)); aviso('Texto copiado. Cole na conversa do cliente.'); }
+  catch { aviso('Não foi possível copiar neste aparelho.', { erro: true }); }
+});
+
+// Imagem para o cliente (1080 de largura, kit de marca da Blooming), no desenho do "Orçar kit" do ERP:
+// cabeçalho com a logo, foto do kit, itens em cartões, valores e rodapé com contato e validade.
+const carregarImg = src => new Promise(ok => {
+  if (!src) return ok(null);
+  const i = new Image();
+  i.crossOrigin = 'anonymous';   // recortes vêm da loja (GitHub Pages libera)
+  i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src;
+});
+function cobrirImg(g, img, x, y, w, h, caber = false) {
+  const r = (caber ? Math.min : Math.max)(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
+  g.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+function quebrarTexto(g, texto, larg, max = 3) {
+  const out = []; let linha = '';
+  for (const p of String(texto).split(/\s+/)) {
+    const t = linha ? `${linha} ${p}` : p;
+    if (g.measureText(t).width > larg && linha) { out.push(linha); linha = p; } else linha = t;
+  }
+  if (linha) out.push(linha);
+  if (out.length > max) { out.length = max; let u = out[max - 1]; while (u && g.measureText(u + '…').width > larg) u = u.replace(/\s*\S+$/, ''); out[max - 1] = u + '…'; }
+  return out;
+}
+// Ícones do rodapé: WhatsApp e Instagram (Simple Icons, CC0); globo (Lucide, ISC)
+const ICO = {
+  whatsapp: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z',
+  instagram: 'M12 2.163c3.204 0 3.584.012 4.85.07 1.17.054 1.805.249 2.227.413.56.218.96.478 1.38.898.42.42.68.82.898 1.38.164.422.36 1.057.413 2.227.058 1.266.07 1.646.07 4.85s-.012 3.584-.07 4.85c-.054 1.17-.249 1.805-.413 2.227a3.71 3.71 0 0 1-.898 1.38c-.42.42-.82.68-1.38.898-.422.164-1.057.36-2.227.413-1.266.058-1.646.07-4.85.07s-3.584-.012-4.85-.07c-1.17-.054-1.805-.249-2.227-.413a3.71 3.71 0 0 1-1.38-.898 3.71 3.71 0 0 1-.898-1.38c-.164-.422-.36-1.057-.413-2.227-.058-1.266-.07-1.646-.07-4.85s.012-3.584.07-4.85c.054-1.17.249-1.805.413-2.227.218-.56.478-.96.898-1.38.42-.42.82-.68 1.38-.898.422-.164 1.057-.36 2.227-.413 1.266-.058 1.646-.07 4.85-.07M12 0C8.741 0 8.333.014 7.053.072 5.775.13 4.903.333 4.14.63a5.88 5.88 0 0 0-2.126 1.384A5.88 5.88 0 0 0 .63 4.14C.333 4.903.13 5.775.072 7.053.014 8.333 0 8.741 0 12s.014 3.667.072 4.947c.058 1.278.261 2.15.558 2.913a5.88 5.88 0 0 0 1.384 2.126A5.88 5.88 0 0 0 4.14 23.37c.763.297 1.635.5 2.913.558C8.333 23.986 8.741 24 12 24s3.667-.014 4.947-.072c1.278-.058 2.15-.261 2.913-.558a6.14 6.14 0 0 0 3.51-3.51c.297-.763.5-1.635.558-2.913.058-1.28.072-1.688.072-4.947s-.014-3.667-.072-4.947c-.058-1.278-.261-2.15-.558-2.913a5.88 5.88 0 0 0-1.384-2.126A5.88 5.88 0 0 0 19.86.63C19.097.333 18.225.13 16.947.072 15.667.014 15.259 0 12 0Zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324ZM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881Z',
+  globo: ['M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20', 'M2 12h20', 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20'],
+};
+function icone(g, nome, x, y, tam, cor) {
+  g.save(); g.translate(x, y); g.scale(tam / 24, tam / 24);
+  if (Array.isArray(ICO[nome])) { g.strokeStyle = cor; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; ICO[nome].forEach(d => g.stroke(new Path2D(d))); }
+  else { g.fillStyle = cor; g.fill(new Path2D(ICO[nome])); }
+  g.restore();
+}
+async function imagemOrcamento(c) {
+  const cliente = $('#orcCliente').value.trim(), titulo = ORC.titulo || ORC_TITULO;
+  const F = '"Archivo Marca", Archivo, system-ui, sans-serif', FS = 'Newsreader, Georgia, serif';
+  await Promise.all([...['400', '600', '800'].map(w => document.fonts?.load(`${w} 32px "Archivo Marca"`)), ...['500', '600'].map(w => document.fonts?.load(`${w} 32px Newsreader`))].map(p => Promise.resolve(p).catch(() => {})));
+  const [logo, foto, ...fotos] = await Promise.all([carregarImg('logo.svg'), carregarImg(ORC.foto), ...c.linhas.map(l => carregarImg(l.p.fotoUrl))]);
+  const C = { fundo: '#F9F6F4', cartao: '#FFFFFF', tinta: '#1D1D1B', tinta2: '#716F6E', linha: '#CDCCCC' };
+  const W = 1080, P = 48, CW = W - P * 2, GAP = 14;
+  const med = document.createElement('canvas').getContext('2d');
+  const rotulo = (g, txt, x, yb, tam, cor, alinhar = 'left') => {
+    g.save(); g.font = `650 ${tam}px ${F}`; g.fillStyle = cor; g.textAlign = alinhar;
+    try { g.fontStretch = 'expanded'; g.letterSpacing = `${Math.round(tam * 0.08)}px`; } catch {}
+    g.fillText(String(txt).toUpperCase(), x, yb); g.restore();
+  };
+  const cartao = (g, x, y, w, h) => { g.fillStyle = C.cartao; g.fillRect(x, y, w, h); g.strokeStyle = C.linha; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, w - 2, h - 2); };
+
+  // medidas: cabeçalho (logo + título), destaque (foto 3:4 à esquerda e valores à direita), itens, rodapé
+  const hLogo = 92;
+  med.font = `500 50px ${FS}`;
+  const fotoW = foto ? Math.round(CW * 0.46) : 0, fotoH = Math.round(fotoW * 4 / 3);
+  const colX = foto ? P + fotoW + 28 : P, colW = W - P - colX;
+  const linhasTitulo = quebrarTexto(med, titulo, colW, 3);
+  const n = c.linhas.length, cols = n <= 3 ? 3 : n === 4 ? 4 : 5;
+  const CARD = (CW - GAP * (cols - 1)) / cols, PAD = 10, FOTO = CARD - PAD * 2, fs = cols <= 3 ? 26 : cols === 4 ? 23 : 20, lh = fs + 7;
+  med.font = `500 ${fs}px ${F}`;
+  const nomes = c.linhas.map(l => quebrarTexto(med, l.p.nome, FOTO, 3));
+  const filas = [];
+  for (let i = 0; i < n; i += cols) filas.push({ ini: i, fim: Math.min(n, i + cols), h: PAD + FOTO + 10 + Math.max(...nomes.slice(i, i + cols).map(x => x.length)) * lh + PAD });
+  const hItens = 60 + filas.reduce((t, f) => t + f.h, 0) + GAP * Math.max(0, filas.length - 1);
+  const hValores = 22 + 60 + (c.desconto ? 34 : 0) + (c.n > 1 ? 34 + 60 : 0);
+  const hTexto = 30 + linhasTitulo.length * 58 + (cliente ? 44 : 0) + 30 + hValores;
+  const hDestaque = Math.max(fotoH, hTexto);
+  const hRodape = 150;
+  const H = 40 + hLogo + 32 + hDestaque + 40 + hItens + 36 + hRodape + 40;
+
+  const tela = document.createElement('canvas'); tela.width = W; tela.height = H;
+  const g = tela.getContext('2d');
+  g.fillStyle = C.fundo; g.fillRect(0, 0, W, H);
+  let y = 40;
+  // cabeçalho: logo e "Orçamento · data"
+  if (logo) { const lw = hLogo * (logo.naturalWidth / logo.naturalHeight || 1.5); g.drawImage(logo, P, y, lw, hLogo); }
+  rotulo(g, `Orçamento  ·  ${new Date().toLocaleDateString('pt-BR')}`, W - P, y + hLogo / 2 + 7, 18, C.tinta2, 'right');
+  y += hLogo + 32;
+  g.fillStyle = C.linha; g.fillRect(P, y - 16, CW, 2);
+  // destaque
+  if (foto) {
+    g.save(); g.beginPath(); g.rect(P, y, fotoW, fotoH); g.clip(); cobrirImg(g, foto, P, y, fotoW, fotoH); g.restore();
+    if (JSON.stringify(ORC.qtd) !== ORC.itensBase) {   // itens mudaram: a foto é do kit original
+      const selo = 'Foto ilustrativa'; g.font = `600 20px ${F}`;
+      const sw = g.measureText(selo).width + 32;
+      g.fillStyle = 'rgba(29,29,27,.82)'; g.beginPath(); g.roundRect(P + 14, y + fotoH - 54, sw, 40, 20); g.fill();
+      g.fillStyle = '#fff'; g.fillText(selo, P + 30, y + fotoH - 27);
+    }
+  }
+  let ty = y + 30;
+  rotulo(g, 'Kit de presente', colX, ty, 18, C.tinta2); ty += 14;
+  g.font = `500 50px ${FS}`; g.fillStyle = C.tinta;
+  linhasTitulo.forEach(l => { ty += 58; g.fillText(l, colX, ty); });
+  if (cliente) { ty += 40; g.font = `400 26px ${F}`; g.fillStyle = C.tinta2; g.fillText(quebrarTexto(g, `Preparado para ${cliente}`, colW, 1)[0], colX, ty); }
+  ty += 30;
+  // valores, num cartão
+  const vh = hValores + 36;
+  cartao(g, colX, ty, colW, vh);
+  let vy = ty + 18;
+  rotulo(g, 'Valor por kit', colX + 24, vy + 18, 17, C.tinta2); vy += 22;
+  g.font = `600 54px ${FS}`; g.fillStyle = C.tinta; g.fillText(dinheiro(c.porKit), colX + 24, vy + 50); vy += 60;
+  if (c.desconto) {
+    g.font = `400 22px ${F}`; g.fillStyle = C.tinta2; const antes = dinheiro(c.cheio);
+    g.fillText(antes, colX + 24, vy + 24); const aw = g.measureText(antes).width; g.fillRect(colX + 24, vy + 16, aw, 2);
+    g.fillText(` · ${String(c.desconto).replace('.', ',')}% de desconto`, colX + 24 + aw, vy + 24); vy += 34;
+  }
+  if (c.n > 1) {
+    vy += 14; g.fillStyle = C.linha; g.fillRect(colX + 24, vy, colW - 48, 2); vy += 20;
+    rotulo(g, `Total · ${c.n} kits`, colX + 24, vy + 18, 17, C.tinta2); vy += 22;
+    g.font = `600 46px ${FS}`; g.fillStyle = C.tinta; g.fillText(dinheiro(c.total), colX + 24, vy + 44);
+  }
+  y += hDestaque + 40;
+  // itens
+  g.font = `500 36px ${FS}`; g.fillStyle = C.tinta; g.fillText('O kit contém', P, y + 32); y += 60;
+  for (const f of filas) {
+    const q = f.fim - f.ini, x0 = P + (CW - (q * CARD + (q - 1) * GAP)) / 2;
+    for (let j = 0; j < q; j++) {
+      const i = f.ini + j, x = x0 + j * (CARD + GAP), fx = x + PAD, fy = y + PAD, img = fotos[i];
+      cartao(g, x, y, CARD, f.h);
+      g.fillStyle = '#F2F0EE'; g.fillRect(fx, fy, FOTO, FOTO);
+      if (img) cobrirImg(g, img, fx + 6, fy + 6, FOTO - 12, FOTO - 12, true);
+      else { g.font = `500 ${Math.round(FOTO * 0.34)}px ${FS}`; g.fillStyle = C.tinta2; g.textAlign = 'center'; g.fillText(c.linhas[i].p.nome.trim().charAt(0).toUpperCase(), fx + FOTO / 2, fy + FOTO * 0.62); g.textAlign = 'left'; }
+      const qt = `${c.linhas[i].qtd}x`, qf = cols <= 3 ? 26 : 21, qh = qf + 16;
+      g.font = `800 ${qf}px ${F}`; const qw = g.measureText(qt).width + qh * 0.6;
+      g.fillStyle = C.tinta; g.beginPath(); g.roundRect(fx + FOTO - qw - 8, fy + 8, qw, qh, qh / 2); g.fill();
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(qt, fx + FOTO - 8 - qw / 2, fy + 8 + qh / 2 + qf * 0.35); g.textAlign = 'left';
+      g.font = `500 ${fs}px ${F}`; g.fillStyle = C.tinta;
+      nomes[i].forEach((t, k) => g.fillText(t, fx, fy + FOTO + 10 + fs + k * lh));
+    }
+    y += f.h + GAP;
+  }
+  y += -GAP + 36;
+  // rodapé: WhatsApp e validade; site e Instagram
+  cartao(g, P, y, CW, hRodape);
+  const IC = 30, xl = P + 26, xr = W - P - 26;
+  let cy = y + 42;
+  icone(g, 'whatsapp', xl, cy - IC / 2, IC, '#25D366');
+  g.font = `800 25px ${F}`; g.fillStyle = C.tinta; g.fillText(`WhatsApp ${CAT_WHATS}`, xl + IC + 12, cy + 9);
+  g.font = `600 22px ${F}`; g.textAlign = 'right'; g.fillText('Orçamento válido por 10 dias', xr, cy + 8); g.textAlign = 'left';
+  g.fillStyle = C.linha; g.fillRect(xl, y + 76, CW - 52, 2);
+  cy = y + 112;
+  icone(g, 'globo', xl, cy - IC / 2, IC, C.tinta2);
+  g.font = `600 23px ${F}`; g.fillStyle = C.tinta; g.fillText(CAT_SITE, xl + IC + 12, cy + 8);
+  const ig = '@bloomingclubcafes'; const iw = g.measureText(ig).width;
+  icone(g, 'instagram', xr - iw - IC - 12, cy - IC / 2, IC, C.tinta);
+  g.fillText(ig, xr - iw, cy + 8);
+
+  const blob = await new Promise(ok => tela.toBlob(ok, 'image/jpeg', 0.9));
+  if (!blob) throw new Error('imagem vazia');
+  const nome = `orcamento-blooming${cliente ? '-' + cliente : ''}`.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '-').toLowerCase().replace(/-+$/, '');
+  return { blob, nome: `${nome}.jpg` };
+}
+let imgOrc = null;
+$('#orcGerar').addEventListener('click', async e => {
+  const c = contaOrcamento();
+  if (!c.linhas.length) { aviso('Escolha os itens do kit.'); return; }
+  const b = e.currentTarget; b.disabled = true; b.textContent = 'Gerando…';
+  try {
+    const img = await imagemOrcamento(c);
+    if (imgOrc?.url) URL.revokeObjectURL(imgOrc.url);
+    imgOrc = { ...img, url: URL.createObjectURL(img.blob), texto: textoOrcamento(c) };
+    $('#orcPrevia').src = imgOrc.url;
+    const arq = new File([img.blob], img.nome, { type: 'image/jpeg' });
+    $('#orcEnviar').hidden = !navigator.canShare?.({ files: [arq] });
+    abrirFolha($('#dlgOrcImagem'));
+  } catch (err) { console.error(err); aviso('Não foi possível gerar a imagem.', { erro: true }); }
+  finally { b.disabled = false; b.textContent = 'Gerar imagem'; }
+});
+$('#orcEnviar').addEventListener('click', async () => {
+  if (!imgOrc) return;
+  try { await navigator.share({ files: [new File([imgOrc.blob], imgOrc.nome, { type: 'image/jpeg' })] }); }
+  catch (err) { if (err?.name !== 'AbortError') aviso('Não foi possível enviar. Use Baixar.', { erro: true }); }
+});
+$('#orcBaixar').addEventListener('click', () => {
+  if (!imgOrc) return;
+  const a = document.createElement('a'); a.href = imgOrc.url; a.download = imgOrc.nome; a.click();
 });
