@@ -158,21 +158,11 @@ async function ofertaPublica(env, base) {
     titulo: t.oferta_titulo || '', sub: t.oferta_sub || '',
   };
 }
-// Cartão pronto (Ajustes do painel): ligado e os modelos que aparecem na loja, na ordem de regras.js > CARTOES
-async function ajusteCartao(env) {
-  const [rl, rm] = await env.DB.batch([
-    env.DB.prepare(`SELECT valor FROM ajustes WHERE chave = 'cartao_ligado'`),
-    env.DB.prepare(`SELECT valor FROM textos WHERE chave = 'cartao_modelos'`),
-  ]);
-  const ativos = new Set(String(rm.results[0]?.valor || '').split(','));
-  return { ligado: !!rl.results[0]?.valor, modelos: CARTOES.filter(c => ativos.has(c.id)).map(c => c.id) };
-}
 async function catalogo(request, env) {
   const base = new URL(request.url).origin;
-  const [kits, todas, oferta, cfg] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base), ofertaPublica(env, base), ajusteCartao(env)]);
+  const [kits, todas, oferta] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base), ofertaPublica(env, base)]);
   const site = Object.fromEntries(Object.entries(todas).map(([l, f]) => [l, { url: f.url, largura: f.largura, altura: f.altura }]));
-  const cartao = cfg.ligado && cfg.modelos.length ? { modelos: cfg.modelos } : { modelos: [] };
-  return json({ v: 1, kits, site, oferta, cartao }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
+  return json({ v: 1, kits, site, oferta }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
 }
 
 async function foto(env, id) {
@@ -214,8 +204,7 @@ async function montarPedido(request, env, c) {
   }));
   if (!itens.length && kit.itens.length) throw new Recusa(400, 'O kit ficou sem nenhum item.');
   const qtdKits = inteiro(c.qtdKits, 1, MAX_KITS, 1);
-  const modelo = modeloDoCartao(texto(c.cartao?.modelo, 40))?.id;   // o modelo que o cliente escolheu (sem modelo: o painel usa o primeiro ativo)
-  const cartao = c.cartao?.ligado ? { para: texto(c.cartao.para, 60), de: texto(c.cartao.de, 60), msg: texto(c.cartao.msg, 300), ...(modelo ? { modelo } : {}) } : null;
+  const cartao = c.cartao?.ligado ? { para: texto(c.cartao.para, 60), de: texto(c.cartao.de, 60), msg: texto(c.cartao.msg, 300) } : null;
   const e = c.entrega || {};
   const entrega = e.tipo === 'local' ? { tipo: 'local', dia: dataIso(e.dia), janela: texto(e.janela, 20) }
     : e.tipo === 'retirar' || e.tipo === 'combinar' ? { tipo: e.tipo }

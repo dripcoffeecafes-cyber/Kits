@@ -920,9 +920,9 @@ $('#abaPedidos').addEventListener('click', async e => {
 });
 
 // ---------------- Cartão pronto (Adriano, 15/12) ----------------
-// Ligado: a loja mostra os modelos ativos para o cliente escolher e cada pedido com cartão ganha "Baixar cartão", que monta
-// aqui mesmo um PDF A6 (105 × 148 mm) para imprimir na impressora colorida. Nada é salvo: o cartão é refeito a cada vez,
-// com a mensagem gravada no pedido. Pedido sem modelo (os de antes, ou com o cartão pronto desligado): o primeiro ativo.
+// Só para a equipe (o cliente só preenche Para, De e a mensagem na loja). Ligado, cada pedido com cartão ganha
+// "Baixar cartão", que monta aqui mesmo um PDF A6 (105 × 148 mm) para a impressora colorida, no modelo escolhido no
+// pedido (começa no primeiro modelo ativo). Nada é salvo: o cartão é refeito a cada vez, com a mensagem do pedido.
 // Modelos: regras.js > CARTOES (chegam pelo servidor). Arte de impressão em cartoes/<id>.jpg.
 const cfgCartao = () => E.dados.cartao || { ligado: false, modelos: [], ativos: [] };
 function modeloPadrao(c) {
@@ -934,7 +934,7 @@ function botaoCartao(c) {
   if (!ligado || !modelos.length) return '';
   const atual = modeloPadrao(c);
   return `<div class="cartao-baixar">
-        <label class="campo"><span>Modelo${c.modelo ? '' : ' <small>(o cliente não escolheu)</small>'}</span><select>${modelos.map(m => `<option value="${esc(m.id)}" ${m.id === atual ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Modelo</span><select>${modelos.map(m => `<option value="${esc(m.id)}" ${m.id === atual ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>
         <button type="button" class="btn btn-p" data-acao="baixar-cartao">Baixar cartão (PDF A6)</button>
       </div>`;
 }
@@ -942,10 +942,10 @@ function blocoCartao() {
   const { ligado, modelos, ativos } = cfgCartao();
   return `<section class="bloco">
       <h3>Cartão pronto para imprimir</h3>
-      <p class="muted">Ligado, o cliente escolhe o modelo do cartão na loja e cada pedido com cartão ganha o botão <b>Baixar cartão</b> (PDF A6, 10,5 × 14,8 cm, para a impressora colorida). Vale também para os pedidos que já chegaram.</p>
+      <p class="muted">Ligado, cada pedido com cartão ganha o botão <b>Baixar cartão</b> (PDF A6, 10,5 × 14,8 cm, para a impressora colorida), com a mensagem que o cliente escreveu. O cliente não escolhe nem vê o cartão. Vale também para os pedidos que já chegaram.</p>
       <form id="formCartao" novalidate>
-        <label class="marcar marcar-solta"><input type="checkbox" name="ligado" ${ligado ? 'checked' : ''}><span class="marcar-texto"><b>Cartão pronto ligado</b><small>Desligado, a loja mostra o cartão só com a mensagem e a equipe escreve à mão.</small></span></label>
-        <p class="muted oferta-conta">Modelos na loja:</p>
+        <label class="marcar marcar-solta"><input type="checkbox" name="ligado" ${ligado ? 'checked' : ''}><span class="marcar-texto"><b>Cartão pronto ligado</b><small>Desligado, os pedidos não mostram o botão e a equipe escreve o cartão à mão.</small></span></label>
+        <p class="muted oferta-conta">Modelos para escolher no pedido (o primeiro marcado já vem escolhido):</p>
         <ul class="linhas oferta-lista">${modelos.map(m => `
           <li><label class="oferta-item">
             <input type="checkbox" name="modelo" value="${esc(m.id)}" ${ativos.includes(m.id) ? 'checked' : ''}>
@@ -1148,7 +1148,7 @@ $('#abaAjustes').addEventListener('submit', async e => {
     try {
       await api('PUT', 'cartao', { ligado, modelos });
       await carregar();
-      aviso(ligado ? 'Cartão pronto ligado. Na loja os modelos aparecem em até 1 minuto.' : 'Cartão pronto desligado: a loja volta ao cartão só com a mensagem.');
+      aviso(ligado ? 'Cartão pronto ligado: os pedidos com cartão já mostram o botão Baixar cartão.' : 'Cartão pronto desligado.');
     } catch (err) { falhou(err); }
     return;
   }

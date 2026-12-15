@@ -118,11 +118,11 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 export const dinheiro = centavos => brl.format((Number(centavos) || 0) / 100);
 
 // Modelos do cartão impresso (A6, 105 × 148 mm), criados pelo Claude e aprovados pelo Adriano (15/12/2026, Natal).
-// Um lugar só para a loja, o servidor e o painel (o painel recebe a lista pelo servidor). Quais aparecem na loja e se o
-// cartão pronto está ligado: Ajustes do painel. Arte: img/cartoes/<id>.jpg (miniatura da loja) e
-// servidor/publico/painel/cartoes/<id>.jpg (impressão). arte: tamanho da ilustração no cartão, em px de 397 × 559
-// (o A6 a 96 px/pol.), e topo: distância da moldura de dentro até a ilustração.
-// Para criar mais modelos: um item novo aqui, com a arte nas duas pastas.
+// Só a equipe usa: o cliente preenche Para, De e a mensagem na loja, sem escolher nem ver o cartão (Adriano, 15/12);
+// no painel, cada pedido com cartão baixa o PDF no modelo escolhido ali. O painel recebe esta lista pelo servidor.
+// Se o cartão pronto está ligado e quais modelos aparecem no pedido: Ajustes do painel. Arte de impressão:
+// servidor/publico/painel/cartoes/<id>.jpg. arte: tamanho da ilustração no cartão, em px de 397 × 559 (o A6 a
+// 96 px/pol.), e topo: distância da moldura de dentro até a ilustração. Novo modelo: um item aqui e a arte na pasta.
 export const CARTOES = [
   { id: 'natal-pendurado', nome: 'Natal · Ramo pendurado', titulo: 'Feliz Natal', arte: { w: 108, h: 190, topo: 0 } },
   { id: 'natal-cruzados', nome: 'Natal · Ramos cruzados', titulo: 'Feliz Natal', arte: { w: 137, h: 190, topo: 10 } },
