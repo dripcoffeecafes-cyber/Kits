@@ -327,6 +327,15 @@ section[id] { scroll-margin-top: 120px; }
 .cartao-msg { flex: 1; margin: 10px 0; font-size: clamp(16px, 4.4vw, 19px); line-height: 1.4; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
 .cartao-msg.vazia { color: #B5ABA3; }
 .cartao-marca { position: absolute; right: 16px; bottom: 14px; width: 52px; height: auto; opacity: .85; }
+.cartao-modelos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.cartao-modelo { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px; background: #fff; border: 1.5px solid var(--linha); border-radius: var(--r-p); font: inherit; font-size: 13.5px; line-height: 1.3; color: var(--tinta); cursor: pointer; text-align: center; min-height: 44px; }
+.cartao-modelo img { width: 64px; height: 96px; object-fit: contain; }
+.cartao-modelo.on { border-color: var(--tinta); box-shadow: inset 0 0 0 1px var(--tinta); }
+.cartao-papel.com-arte { aspect-ratio: 105 / 148; max-width: 300px; background: #fff; outline: 1px solid #8A6A4F; outline-offset: -8px; padding: 14px 26px 24px; }
+.cartao-arte { width: 34%; height: auto; align-self: center; }
+.cartao-titulo { align-self: center; margin: 4px 0 10px; font-family: 'Cormorant Garamond', Georgia, serif; font-variant: small-caps; font-size: 22px; letter-spacing: 3px; }
+.com-arte .cartao-msg { font-size: 15px; }
+.com-arte .cartao-marca { display: none; }
 .cartao-previa figcaption { margin-top: 6px; font-size: 12.5px; color: var(--tinta-2); }
 .opcoes-entrega { display: grid; gap: 10px; }
 .opcao { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1.5px solid var(--linha); border-radius: var(--r-p); cursor: pointer; transition: border-color .2s, background .2s; }

@@ -5,7 +5,7 @@
 // O catálogo vem do servidor dos kits (loja.js > api). A regra de preço é a de regras.js, a mesma do servidor.
 import { LOJA } from './loja.js';
 import { LUGARES, LUGAR } from './fotos-site.js';
-import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS, comOferta, freteDaEntrega } from './regras.js';
+import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS, comOferta, freteDaEntrega, modeloDoCartao } from './regras.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -40,7 +40,8 @@ const s = {
   kits: [], site: {}, oferta: [], ofertaTextos: {}, ofertaVista: false, carregado: false, falhou: false,
   modo: 'vitrine', passo: 1,
   kitId: null, escolha: { itens: {}, extras: {} }, moagens: {},
-  cartao: { ligado: false, para: '', de: '', msg: '' },
+  cartao: { ligado: false, para: '', de: '', msg: '', modelo: '' },
+  cartaoModelos: [],   // modelos do cartão pronto que o painel deixou na loja (regras.js > CARTOES); vazio = cartão só com a mensagem
   entrega: { tipo: '', dia: '', janela: '', chegarAte: '' },
   qtdKits: 1, enviando: false,
 };
@@ -318,6 +319,7 @@ function renderPresente() {
   $('#cartaoDe').value = s.cartao.de;
   $('#cartaoMsg').value = s.cartao.msg;
   $('#cartaoMsg').maxLength = LOJA.cartaoMax;
+  renderModelos();
   previaCartao();
   $$('input[name="entrega"]').forEach(r => { r.checked = r.value === s.entrega.tipo; });
   $('#agenda').hidden = s.entrega.tipo !== 'local';
@@ -334,8 +336,21 @@ function renderPresente() {
   $('#chegarAte').min = dias[0];
   $('#chegarAte').value = s.entrega.chegarAte;
 }
+// Cartão pronto (Adriano, 15/12): com modelos na loja, o cliente escolhe um; a prévia mostra a arte e o título.
+// Sem escolha válida, fica o primeiro. A equipe baixa o cartão pronto no painel, já com a mensagem.
+const modeloAtual = () => (s.cartaoModelos.includes(s.cartao.modelo) ? modeloDoCartao(s.cartao.modelo) : modeloDoCartao(s.cartaoModelos[0]));
+function renderModelos() {
+  const caixa = $('#cartaoModelos'), atual = modeloAtual();
+  caixa.hidden = !atual;
+  caixa.innerHTML = s.cartaoModelos.map(modeloDoCartao).filter(Boolean).map(m => `
+    <button type="button" role="radio" class="cartao-modelo ${m.id === atual.id ? 'on' : ''}" aria-checked="${m.id === atual.id}" data-modelo="${esc(m.id)}">
+      <img src="./img/cartoes/${esc(m.id)}.jpg" alt="" width="80" height="112" loading="lazy"><span>${esc(m.nome)}</span></button>`).join('');
+}
 function previaCartao() {
-  const c = s.cartao;
+  const c = s.cartao, m = modeloAtual();
+  $('#prevPapel').classList.toggle('com-arte', !!m);
+  $('#prevArte').hidden = $('#prevTitulo').hidden = !m;
+  if (m) { $('#prevArte').src = `./img/cartoes/${m.id}.jpg`; $('#prevTitulo').textContent = m.titulo; }
   $('#prevPara').textContent = c.para.trim() ? `Para ${c.para.trim()}` : 'Para';
   $('#prevDe').textContent = c.de.trim() ? `De ${c.de.trim()}` : 'De';
   $('#prevMsg').textContent = c.msg.trim() || 'A sua mensagem aparece aqui.';
@@ -703,6 +718,11 @@ function atualizarBarraVitrine() {
 }
 
 // Cartão e entrega
+$('#cartaoModelos').addEventListener('click', e => {
+  const b = e.target.closest('[data-modelo]');
+  if (!b) return;
+  s.cartao.modelo = b.dataset.modelo; renderModelos(); previaCartao(); guardarRascunho();
+});
 $('#cartaoLigado').addEventListener('change', e => { s.cartao.ligado = e.target.checked; $('#cartaoCampos').hidden = !s.cartao.ligado; guardarRascunho(); renderResumo(); });
 for (const [sel, campo] of [['#cartaoPara', 'para'], ['#cartaoDe', 'de'], ['#cartaoMsg', 'msg']]) {
   $(sel).addEventListener('input', e => { s.cartao[campo] = e.target.value.slice(0, campo === 'msg' ? LOJA.cartaoMax : 60); previaCartao(); guardarRascunho(); renderResumo(); });
@@ -883,7 +903,7 @@ function corpoDoPedido(t) {
   return {
     kit: t.kit.id, escolha: t.escolha, qtdKits: t.n,
     moagens: Object.fromEntries(t.itens.filter(l => l.moagemNome).map(l => [l.id, l.moagemNome])),
-    cartao: s.cartao.ligado ? { ligado: true, para: s.cartao.para.trim(), de: s.cartao.de.trim(), msg: s.cartao.msg.trim() } : { ligado: false },
+    cartao: s.cartao.ligado ? { ligado: true, para: s.cartao.para.trim(), de: s.cartao.de.trim(), msg: s.cartao.msg.trim(), ...(modeloAtual() ? { modelo: modeloAtual().id } : {}) } : { ligado: false },
     entrega: s.entrega, teste: LOJA.emConstrucao, ofertaVista: s.ofertaVista,
   };
 }
@@ -1118,7 +1138,7 @@ function mensagemWhats(nome, obs, t, valor) {
     ...t.itens.map(l => `• ${linhaItem(l)}`),
     ...t.retirados.map(l => `Sem: ${l.qtd}× ${l.nome}`),
     '',
-    s.cartao.ligado ? `Cartão: ${nomesDoCartao() || 'sem nomes'}` : 'Sem cartão',
+    s.cartao.ligado ? `Cartão: ${nomesDoCartao() || 'sem nomes'}${modeloAtual() ? ` (${modeloAtual().nome})` : ''}` : 'Sem cartão',
     s.cartao.ligado ? `“${s.cartao.msg.trim()}”` : '',
     `Entrega: ${textoEntrega()}`,
     '',
@@ -1308,7 +1328,9 @@ async function buscarCatalogo() {
     clearTimeout(timer);
   }
 }
-function aplicarCatalogo({ kits, site, oferta }) {
+function aplicarCatalogo({ kits, site, oferta, cartao }) {
+  s.cartaoModelos = (Array.isArray(cartao?.modelos) ? cartao.modelos : []).filter(id => modeloDoCartao(id));
+  if (s.passo === 2) queueMicrotask(() => { renderModelos(); previaCartao(); });
   const of = Array.isArray(oferta) ? { produtos: oferta } : oferta || {};
   const primeira = !s.carregado;
   const fotosMudaram = JSON.stringify(site || {}) !== JSON.stringify(s.site);

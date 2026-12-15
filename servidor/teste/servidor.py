@@ -121,6 +121,22 @@ nomes = [(i['nome'], i['qtd'], i['moagem'], i['extra']) for i in p['detalhe']['i
 confere(nomes == [('Caixa Kraft', 6, '', False), ('Café Especial 250g', 2, 'Moagem Grossa (Prensa Francesa)', False), ('Xícara de cerâmica', 1, '', False), ('Drip Coffee (caixa)', 2, '', True)], f'itens finais: {nomes}')
 confere(p['detalhe']['retirados'] == [{'id': P['xic'], 'nome': 'Xícara de cerâmica', 'qtd': 1}, {'id': P['prensa'], 'nome': 'Prensa Francesa', 'qtd': 1}], 'retirados')
 confere(p['detalhe']['cartao']['msg'] == 'Feliz Natal!\nCom carinho.' and p['detalhe']['entrega'] == {'tipo': 'local', 'dia': '2026-12-16', 'janela': 'manha'}, 'cartão e entrega')
+# --- cartão pronto (15/12): ligado no painel, modelos na loja, modelo gravado no pedido
+confere('modelo' not in p['detalhe']['cartao'], 'pedido sem modelo continua aceito')
+confere(s.put(f'{BASE}/painel/api/cartao', json={'ligado': True, 'modelos': []}, headers=H).status_code == 400, 'ligar sem modelo é recusado')
+confere(s.put(f'{BASE}/painel/api/cartao', json={'ligado': True, 'modelos': ['natal-cruzados', 'inventado']}, headers=H).ok, 'liga o cartão pronto')
+dc = s.get(f'{BASE}/painel/api/dados').json()['cartao']
+confere(dc['ligado'] and dc['ativos'] == ['natal-cruzados'] and len(dc['modelos']) >= 2, f'cartão no painel: {dc}')
+confere(requests.get(f'{BASE}/api/catalogo').json()['cartao'] == {'modelos': ['natal-cruzados']}, 'catálogo mostra só o modelo ativo')
+r = requests.post(f'{BASE}/api/pedidos', json={**pedido, 'cartao': {**pedido['cartao'], 'modelo': 'natal-cruzados'}}, headers={'Origin': 'https://kits.bloomingclub.com.br'})
+confere(r.status_code == 201, 'pedido com modelo')
+r2 = requests.post(f'{BASE}/api/pedidos', json={**pedido, 'cartao': {**pedido['cartao'], 'modelo': '<x>'}}, headers={'Origin': 'https://kits.bloomingclub.com.br'})
+ps = {x['id']: x for x in s.get(f'{BASE}/painel/api/dados').json()['pedidos']}
+confere(ps[r.json()['id']]['detalhe']['cartao']['modelo'] == 'natal-cruzados' and 'modelo' not in ps[r2.json()['id']]['detalhe']['cartao'], 'modelo gravado; modelo inventado fica de fora')
+confere(s.put(f'{BASE}/painel/api/cartao', json={'ligado': False, 'modelos': ['natal-pendurado', 'natal-cruzados']}, headers=H).ok, 'desliga')
+confere(requests.get(f'{BASE}/api/catalogo').json()['cartao'] == {'modelos': []}, 'desligado: loja sem modelos')
+confere('cartao_ligado' not in json.dumps(s.get(f'{BASE}/painel/api/dados').json()['taxas']), 'ajuste do cartão não entra nas taxas')
+for x in (r.json()['id'], r2.json()['id']): s.delete(f'{BASE}/painel/api/pedidos/{x}', headers=H)
 r = s.patch(f"{BASE}/painel/api/pedidos/{p['id']}", json={'situacao': 'atendido'}, headers=H); confere(r.ok, 'marca atendido')
 confere(s.get(f'{BASE}/painel/api/dados').json()['pedidos'][0]['situacao'] == 'atendido', 'atendido gravado')
 

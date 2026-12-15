@@ -4,7 +4,7 @@
 //   /painel/api/...   Painel dos kits: só aparelhos liberados
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
-import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta, freteDaEntrega } from '../../regras.js';
+import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta, freteDaEntrega, CARTOES, modeloDoCartao } from '../../regras.js';
 import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
@@ -158,11 +158,21 @@ async function ofertaPublica(env, base) {
     titulo: t.oferta_titulo || '', sub: t.oferta_sub || '',
   };
 }
+// Cartão pronto (Ajustes do painel): ligado e os modelos que aparecem na loja, na ordem de regras.js > CARTOES
+async function ajusteCartao(env) {
+  const [rl, rm] = await env.DB.batch([
+    env.DB.prepare(`SELECT valor FROM ajustes WHERE chave = 'cartao_ligado'`),
+    env.DB.prepare(`SELECT valor FROM textos WHERE chave = 'cartao_modelos'`),
+  ]);
+  const ativos = new Set(String(rm.results[0]?.valor || '').split(','));
+  return { ligado: !!rl.results[0]?.valor, modelos: CARTOES.filter(c => ativos.has(c.id)).map(c => c.id) };
+}
 async function catalogo(request, env) {
   const base = new URL(request.url).origin;
-  const [kits, todas, oferta] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base), ofertaPublica(env, base)]);
+  const [kits, todas, oferta, cfg] = await Promise.all([kitsPublicos(env, base), fotosDoSite(env, base), ofertaPublica(env, base), ajusteCartao(env)]);
   const site = Object.fromEntries(Object.entries(todas).map(([l, f]) => [l, { url: f.url, largura: f.largura, altura: f.altura }]));
-  return json({ v: 1, kits, site, oferta }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
+  const cartao = cfg.ligado && cfg.modelos.length ? { modelos: cfg.modelos } : { modelos: [] };
+  return json({ v: 1, kits, site, oferta, cartao }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
 }
 
 async function foto(env, id) {
@@ -204,7 +214,8 @@ async function montarPedido(request, env, c) {
   }));
   if (!itens.length && kit.itens.length) throw new Recusa(400, 'O kit ficou sem nenhum item.');
   const qtdKits = inteiro(c.qtdKits, 1, MAX_KITS, 1);
-  const cartao = c.cartao?.ligado ? { para: texto(c.cartao.para, 60), de: texto(c.cartao.de, 60), msg: texto(c.cartao.msg, 300) } : null;
+  const modelo = modeloDoCartao(texto(c.cartao?.modelo, 40))?.id;   // o modelo que o cliente escolheu (sem modelo: o painel usa o primeiro ativo)
+  const cartao = c.cartao?.ligado ? { para: texto(c.cartao.para, 60), de: texto(c.cartao.de, 60), msg: texto(c.cartao.msg, 300), ...(modelo ? { modelo } : {}) } : null;
   const e = c.entrega || {};
   const entrega = e.tipo === 'local' ? { tipo: 'local', dia: dataIso(e.dia), janela: texto(e.janela, 20) }
     : e.tipo === 'retirar' || e.tipo === 'combinar' ? { tipo: e.tipo }
@@ -761,7 +772,7 @@ async function dadosDoPainel(request, env, aparelho) {
     env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
     env.DB.prepare(`SELECT chave, valor FROM ajustes`),
     env.DB.prepare(`SELECT produto_id FROM oferta ORDER BY ordem`),
-    env.DB.prepare(`SELECT chave, valor FROM textos WHERE chave IN ('oferta_titulo', 'oferta_sub')`),
+    env.DB.prepare(`SELECT chave, valor FROM textos WHERE chave IN ('oferta_titulo', 'oferta_sub', 'cartao_modelos')`),
   ]);
   const porKit = new Map();
   for (const l of ri.results) (porKit.get(l.kit_id) || porKit.set(l.kit_id, []).get(l.kit_id)).push(l);
@@ -774,7 +785,9 @@ async function dadosDoPainel(request, env, aparelho) {
     aparelho: { id: aparelho.id, nome: aparelho.nome },
     categorias: CATEGORIAS,
     moagens: MOAGENS,
-    taxas: Object.fromEntries(raj.results.filter(a => a.chave !== 'oferta_ligada').map(a => [a.chave, a.valor])),
+    taxas: Object.fromEntries(raj.results.filter(a => a.chave === 'imposto' || a.chave === 'cartao').map(a => [a.chave, a.valor])),
+    cartao: { ligado: !!raj.results.find(a => a.chave === 'cartao_ligado')?.valor, modelos: CARTOES,
+      ativos: String(rtx.results.find(x => x.chave === 'cartao_modelos')?.valor || '').split(',').filter(id => modeloDoCartao(id)) },
     oferta: { ligada: !!raj.results.find(a => a.chave === 'oferta_ligada')?.valor, produtos: rof.results.map(o => o.produto_id),
       titulo: rtx.results.find(x => x.chave === 'oferta_titulo')?.valor || '', sub: rtx.results.find(x => x.chave === 'oferta_sub')?.valor || '' },
     produtos: rp.results.map(p => ({ id: p.id, nome: p.nome, categoria: p.categoria, preco: p.preco, custo: p.custo, foto: p.foto || '', fotoUrl: fotoDoProduto(env, base, p), moagem: !!p.moagem })),
@@ -864,6 +877,24 @@ async function salvarOferta(request, env, aparelho) {
     env.DB.prepare(`INSERT INTO ajustes (chave, valor, atualizado_em, atualizado_por) VALUES ('oferta_ligada', ?1, ?2, ?3)
                     ON CONFLICT(chave) DO UPDATE SET valor = ?1, atualizado_em = ?2, atualizado_por = ?3`).bind(ligada ? 1 : 0, t, aparelho.nome),
     registro(env, aparelho.nome, ligada ? 'janela ligada' : 'janela desligada', 'janela antes de fechar', lista.map(id => nomes.get(id)).join(', ')),
+  ]);
+  return json({ ok: true });
+}
+
+// ---------------- Painel: cartão pronto ----------------
+async function salvarCartao(request, env, aparelho) {
+  const c = await lerJson(request, 2_000);
+  const pedidos = new Set((Array.isArray(c.modelos) ? c.modelos : []).map(String));
+  const lista = CARTOES.filter(m => pedidos.has(m.id));
+  const ligado = !!c.ligado;
+  if (ligado && !lista.length) throw new Recusa(400, 'Escolha pelo menos um modelo para ligar o cartão pronto.');
+  const t = agora();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO textos (chave, valor, atualizado_em, atualizado_por) VALUES ('cartao_modelos', ?1, ?2, ?3)
+                    ON CONFLICT(chave) DO UPDATE SET valor = ?1, atualizado_em = ?2, atualizado_por = ?3`).bind(lista.map(m => m.id).join(','), t, aparelho.nome),
+    env.DB.prepare(`INSERT INTO ajustes (chave, valor, atualizado_em, atualizado_por) VALUES ('cartao_ligado', ?1, ?2, ?3)
+                    ON CONFLICT(chave) DO UPDATE SET valor = ?1, atualizado_em = ?2, atualizado_por = ?3`).bind(ligado ? 1 : 0, t, aparelho.nome),
+    registro(env, aparelho.nome, ligado ? 'cartão pronto ligado' : 'cartão pronto desligado', 'cartão impresso', lista.map(m => m.nome).join(', ')),
   ]);
   return json({ ok: true });
 }
@@ -1017,6 +1048,7 @@ async function painel(request, env, ctx, rota, metodo) {
   if (rota === 'kits/ordem' && metodo === 'POST') return ordenarKits(request, env);
   if (rota === 'taxas' && metodo === 'PUT') return salvarTaxas(request, env, aparelho);
   if (rota === 'oferta' && metodo === 'PUT') return salvarOferta(request, env, aparelho);
+  if (rota === 'cartao' && metodo === 'PUT') return salvarCartao(request, env, aparelho);
   if (rota === 'sair' && metodo === 'POST') {
     await env.DB.prepare(`UPDATE aparelhos SET situacao = 'bloqueado' WHERE id = ?`).bind(aparelho.id).run();
     return json({ ok: true }, 200, { 'Set-Cookie': cookieAparelho(request, '') });

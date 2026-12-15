@@ -850,6 +850,7 @@ function renderPedidos() {
         ${(d.retirados || []).map(i => `<li class="fora">Sem ${i.qtd}× ${esc(i.nome)}</li>`).join('')}
       </ul>
       <p class="linha"><span>Cartão: </span>${d.cartao ? `${esc([d.cartao.para && `para ${d.cartao.para}`, d.cartao.de && `de ${d.cartao.de}`].filter(Boolean).join(', ') || 'sem nomes')}\n“${esc(d.cartao.msg)}”` : 'sem cartão'}</p>
+      ${d.cartao ? botaoCartao(d.cartao) : ''}
       <p class="linha"><span>Entrega: </span>${esc(textoEntrega(d.entrega))}</p>
       ${d.obs ? `<p class="linha"><span>Obs.: </span>${esc(d.obs)}</p>` : ''}
       ${d.janela?.vista ? `<p class="linha"><span>Janela: </span>${d.janela.incluiu?.length ? `incluiu ${esc(d.janela.incluiu.join(', '))}` : 'viu e não incluiu'}</p>` : ''}
@@ -904,6 +905,10 @@ $('#abaPedidos').addEventListener('click', async e => {
       await api('PATCH', `pedidos/${p.id}`, { situacao });
       p.situacao = situacao;
       renderTudo();
+    } else if (alvo.dataset.acao === 'baixar-cartao') {
+      const modelo = alvo.closest('.cartao-baixar').querySelector('select')?.value || modeloPadrao(p.detalhe.cartao);
+      alvo.disabled = true; const txt = alvo.textContent; alvo.textContent = 'Gerando…';
+      try { await baixarCartao(p, modelo); } finally { alvo.disabled = false; alvo.textContent = txt; }
     } else if (alvo.dataset.acao === 'excluir-pedido') {
       if (!confirmarNoBotao(alvo, 'Toque de novo para excluir')) return;
       await api('DELETE', `pedidos/${p.id}`);
@@ -913,6 +918,135 @@ $('#abaPedidos').addEventListener('click', async e => {
     }
   } catch (err) { falhou(err); }
 });
+
+// ---------------- Cartão pronto (Adriano, 15/12) ----------------
+// Ligado: a loja mostra os modelos ativos para o cliente escolher e cada pedido com cartão ganha "Baixar cartão", que monta
+// aqui mesmo um PDF A6 (105 × 148 mm) para imprimir na impressora colorida. Nada é salvo: o cartão é refeito a cada vez,
+// com a mensagem gravada no pedido. Pedido sem modelo (os de antes, ou com o cartão pronto desligado): o primeiro ativo.
+// Modelos: regras.js > CARTOES (chegam pelo servidor). Arte de impressão em cartoes/<id>.jpg.
+const cfgCartao = () => E.dados.cartao || { ligado: false, modelos: [], ativos: [] };
+function modeloPadrao(c) {
+  const { modelos, ativos } = cfgCartao();
+  return (modelos.find(m => m.id === c?.modelo) || modelos.find(m => ativos.includes(m.id)) || modelos[0])?.id || '';
+}
+function botaoCartao(c) {
+  const { ligado, modelos } = cfgCartao();
+  if (!ligado || !modelos.length) return '';
+  const atual = modeloPadrao(c);
+  return `<div class="cartao-baixar">
+        <label class="campo"><span>Modelo${c.modelo ? '' : ' <small>(o cliente não escolheu)</small>'}</span><select>${modelos.map(m => `<option value="${esc(m.id)}" ${m.id === atual ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select></label>
+        <button type="button" class="btn btn-p" data-acao="baixar-cartao">Baixar cartão (PDF A6)</button>
+      </div>`;
+}
+function blocoCartao() {
+  const { ligado, modelos, ativos } = cfgCartao();
+  return `<section class="bloco">
+      <h3>Cartão pronto para imprimir</h3>
+      <p class="muted">Ligado, o cliente escolhe o modelo do cartão na loja e cada pedido com cartão ganha o botão <b>Baixar cartão</b> (PDF A6, 10,5 × 14,8 cm, para a impressora colorida). Vale também para os pedidos que já chegaram.</p>
+      <form id="formCartao" novalidate>
+        <label class="marcar marcar-solta"><input type="checkbox" name="ligado" ${ligado ? 'checked' : ''}><span class="marcar-texto"><b>Cartão pronto ligado</b><small>Desligado, a loja mostra o cartão só com a mensagem e a equipe escreve à mão.</small></span></label>
+        <p class="muted oferta-conta">Modelos na loja:</p>
+        <ul class="linhas oferta-lista">${modelos.map(m => `
+          <li><label class="oferta-item">
+            <input type="checkbox" name="modelo" value="${esc(m.id)}" ${ativos.includes(m.id) ? 'checked' : ''}>
+            <img class="mini mini-cartao" src="cartoes/${esc(m.id)}.jpg" alt="" loading="lazy">
+            <span class="linha-nome">${esc(m.nome)}<small>“${esc(m.titulo)}”</small></span>
+          </label></li>`).join('')}</ul>
+        <button type="submit" class="btn btn-p">Salvar cartão</button>
+      </form>
+    </section>`;
+}
+// Desenho do cartão: em px de 397 × 559 (A6 a 96 px/pol.), multiplicado para 300 dpi (1240 × 1748)
+const CT = { w: 397, h: 559, borda: '#8A6A4F', tinta: '#2B2623', cinza: '#5E5852', marrom: '#6B4F3A' };
+const CT_FONTES = [['Cartao SC', 'fontes/cormorant-sc-latin-500-normal.woff2', 'normal', '500'],
+  ['Cartao Serif', 'fontes/cormorant-garamond-latin-500-normal.woff2', 'normal', '500'],
+  ['Cartao Serif', 'fontes/cormorant-garamond-latin-500-italic.woff2', 'italic', '500'],
+  ['Cartao Sans', 'fontes/archivo-variavel-latin-wdth-normal.woff2', 'normal', '100 900']];
+let fontesCartao = null;
+function carregarFontesCartao() {
+  fontesCartao ||= Promise.all(CT_FONTES.map(([nome, url, style, weight]) =>
+    new FontFace(nome, `url(${url})`, { style, weight }).load().then(f => document.fonts.add(f))));
+  return fontesCartao;
+}
+const imagemCartao = src => new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error('Não foi possível abrir a arte do cartão.')); i.src = src; });
+// Texto com espaço entre letras, desenhado letra a letra (o letterSpacing do canvas não existe em todo navegador)
+function textoEspacado(g, t, x, y, esp, alinhar) {
+  const larg = [...t].reduce((s, ch) => s + g.measureText(ch).width, 0) + esp * Math.max(0, [...t].length - 1);
+  let cx = alinhar === 'centro' ? x - larg / 2 : alinhar === 'direita' ? x - larg : x;
+  for (const ch of t) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + esp; }
+}
+function quebrarLinhas(g, texto, largura) {
+  const linhas = [];
+  for (const par of String(texto).split(/\r?\n/)) {
+    let atual = '';
+    for (const palavra of par.split(/\s+/).filter(Boolean)) {
+      const tenta = atual ? `${atual} ${palavra}` : palavra;
+      if (g.measureText(tenta).width <= largura || !atual) atual = tenta; else { linhas.push(atual); atual = palavra; }
+    }
+    linhas.push(atual);
+  }
+  return linhas;
+}
+async function desenharCartao(c, modelo, ano) {
+  const m = cfgCartao().modelos.find(x => x.id === modelo);
+  if (!m) throw new Error('Escolha o modelo do cartão.');
+  const [arte] = await Promise.all([imagemCartao(`cartoes/${m.id}.jpg`), carregarFontesCartao()]);
+  const K = 1240 / CT.w, cv = document.createElement('canvas');
+  cv.width = 1240; cv.height = 1748;
+  const g = cv.getContext('2d');
+  g.scale(K, 1748 / CT.h);
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, CT.w, CT.h);
+  g.strokeStyle = CT.borda; g.lineWidth = 1;
+  g.strokeRect(18.5, 18.5, CT.w - 37, CT.h - 37);
+  g.strokeRect(22.5, 22.5, CT.w - 45, CT.h - 45);
+  const dentro = { x: 23, y: 23, w: CT.w - 46, h: CT.h - 46 }, margem = 24;
+  let y = dentro.y + m.arte.topo;
+  g.drawImage(arte, (CT.w - m.arte.w) / 2, y, m.arte.w, m.arte.h);
+  y += m.arte.h + 8;
+  g.textBaseline = 'alphabetic'; g.fillStyle = CT.tinta;
+  g.font = "500 26px 'Cartao SC'"; textoEspacado(g, m.titulo, CT.w / 2, y + 25, 4, 'centro'); y += 33;
+  g.fillStyle = CT.marrom; g.font = "500 10px 'Cartao Sans'"; textoEspacado(g, `· ${ano} ·`, CT.w / 2, y + 11, 2.4, 'centro'); y += 16;
+  const x0 = dentro.x + margem, largura = dentro.w - 2 * margem, rodape = dentro.y + dentro.h - 16 - 12;
+  if (c.para) { y += 14; g.fillStyle = CT.cinza; g.font = "500 12px 'Cartao Sans'"; textoEspacado(g, `Para ${c.para}`.toUpperCase(), x0, y + 12, 2, 'esquerda'); y += 16; }
+  // A mensagem diminui até caber entre o "Para" e o rodapé (300 caracteres cabem no tamanho normal; quebras de linha contam)
+  const sobra = rodape - (y + 8) - (c.de ? 34 : 0) - 12;
+  let tam = 17, linhas;
+  for (; tam >= 11; tam -= 0.5) { g.font = `500 ${tam}px 'Cartao Serif'`; linhas = quebrarLinhas(g, c.msg, largura); if (linhas.length * tam * 1.4 <= sobra) break; }
+  y += 8; g.fillStyle = CT.tinta;
+  for (const l of linhas) { g.fillText(l, x0, y + tam * 1.05); y += tam * 1.4; }
+  if (c.de) { y += 10; g.font = `italic 500 ${Math.max(tam, 15)}px 'Cartao Serif'`; g.textAlign = 'right'; g.fillText(c.de, x0 + largura, y + 17); g.textAlign = 'left'; }
+  g.fillStyle = CT.marrom; g.font = "500 10px 'Cartao Sans'"; textoEspacado(g, 'BLOOMINGCLUB.COM.BR', CT.w / 2, rodape + 10, 1.6, 'centro');
+  return cv;
+}
+// PDF de uma página A6 com a imagem do cartão (JPEG a 300 dpi), montado aqui, sem biblioteca
+function pdfDaImagem(jpeg, wPx, hPx) {
+  const W = 297.64, H = 419.53, enc = new TextEncoder(), partes = [], offs = [];
+  let n = 0;
+  const push = b => { const u = typeof b === 'string' ? enc.encode(b) : b; partes.push(u); n += u.length; };
+  const obj = (i, corpo, extra) => { offs[i] = n; push(`${i} 0 obj\n${corpo}`); if (extra) { push(extra); push('\nendstream'); } push('\nendobj\n'); };
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  const conteudo = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  obj(4, `<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg);
+  obj(5, `<< /Length ${conteudo.length} >>\nstream\n`, enc.encode(conteudo));
+  const xref = n;
+  push(`xref\n0 6\n0000000000 65535 f \n${offs.slice(1).map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(partes, { type: 'application/pdf' });
+}
+const nomeArquivo = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 _.-]/g, '').replace(/\s+/g, ' ').trim();
+async function baixarCartao(p, modelo) {
+  const ano = Number(p.criado_em.slice(0, 4)) || new Date().getFullYear();
+  const cv = await desenharCartao(p.detalhe.cartao, modelo, ano);
+  const jpeg = new Uint8Array(await (await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.95))).arrayBuffer());
+  const url = URL.createObjectURL(pdfDaImagem(jpeg, cv.width, cv.height));
+  const a = document.createElement('a');
+  a.href = url; a.download = `Cartao ${nomeArquivo(p.detalhe.cartao.para || p.nome)} ${p.criado_em.slice(0, 10)}.pdf`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  aviso('Cartão baixado. Na impressão, escolha o papel A6 e o tamanho real (100%).');
+}
 
 // ---------------- Ajustes ----------------
 function quando(iso) {
@@ -976,6 +1110,7 @@ function renderAjustes() {
         <button type="submit" class="btn btn-p taxas-salvar">Salvar taxas</button>
       </form>
     </section>
+    ${blocoCartao()}
     ${blocoOferta()}
     <section class="bloco">
       <h3>Aparelhos com acesso</h3>
@@ -1002,6 +1137,18 @@ $('#abaAjustes').addEventListener('submit', async e => {
       await api('PUT', 'oferta', { ligada, produtos, titulo: f.titulo.value.trim(), sub: f.sub.value.trim() });
       await carregar();
       aviso(ligada ? 'Janela ligada. Na loja ela aparece em até 1 minuto.' : 'Janela salva e desligada na loja.');
+    } catch (err) { falhou(err); }
+    return;
+  }
+  if (e.target.id === 'formCartao') {
+    e.preventDefault();
+    const f = e.target;
+    const ligado = f.ligado.checked;
+    const modelos = $$('input[name="modelo"]:checked', f).map(i => i.value);
+    try {
+      await api('PUT', 'cartao', { ligado, modelos });
+      await carregar();
+      aviso(ligado ? 'Cartão pronto ligado. Na loja os modelos aparecem em até 1 minuto.' : 'Cartão pronto desligado: a loja volta ao cartão só com a mensagem.');
     } catch (err) { falhou(err); }
     return;
   }

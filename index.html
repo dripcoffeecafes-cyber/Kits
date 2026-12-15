@@ -216,6 +216,7 @@
             <span class="troca-texto"><b>Incluir cartão com mensagem</b><small>Sem custo</small></span>
           </label>
           <div id="cartaoCampos" class="cartao-campos">
+            <div class="cartao-modelos" id="cartaoModelos" role="radiogroup" aria-label="Modelo do cartão" hidden></div>
             <div class="cartao-form">
               <div class="duas">
                 <label class="campo">Para <input id="cartaoPara" maxlength="60" autocomplete="off" placeholder="Nome de quem recebe"></label>
@@ -227,7 +228,9 @@
               </label>
             </div>
             <figure class="cartao-previa" aria-label="Prévia do cartão">
-              <div class="cartao-papel">
+              <div class="cartao-papel" id="prevPapel">
+                <img class="cartao-arte" id="prevArte" alt="" hidden>
+                <span class="cartao-titulo" id="prevTitulo" hidden></span>
                 <span class="cartao-para" id="prevPara">Para</span>
                 <p class="cartao-msg" id="prevMsg">A sua mensagem aparece aqui.</p>
                 <span class="cartao-de" id="prevDe">De</span>
