@@ -37,7 +37,7 @@
     "PAGARME_MODO": "teste",
     // Betalabs (nota fiscal): subdomínio da loja na API (https://<isto>.api.betalabs.net). Pedido pago no site vira cliente lá.
     // Acesso: segredos do Worker (BETALABS_TOKEN, ou BETALABS_CLIENT_ID/CLIENT_SECRET/USUARIO/SENHA). Vazio = não cadastra.
-    "BETALABS_LOJA": ""
+    "BETALABS_LOJA": "bloomingclub"
   },
   "observability": {
     "enabled": true,

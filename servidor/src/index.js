@@ -428,7 +428,7 @@ async function conferirPagamento(env, p) {
 // Se falhar, o pedido fica com "conferir" no painel e a equipe cadastra à mão; o pagamento não é afetado.
 let tokenBetalabs = { ate: 0, valor: '' };
 async function acessoBetalabs(env, base) {
-  if (env.BETALABS_TOKEN) return env.BETALABS_TOKEN;
+  if (env.BETALABS_TOKEN) return String(env.BETALABS_TOKEN).trim().replace(/^bearer\s+/i, '');   // o mesmo token do ERP (pedido ao time de sucesso da Betalabs)
   if (tokenBetalabs.ate > Date.now()) return tokenBetalabs.valor;
   const r = await fetch(`${base}/oauth/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
