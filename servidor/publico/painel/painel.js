@@ -145,9 +145,11 @@ async function carregar() {
   $('#verLoja').href = E.dados.loja;
   renderTudo();
 }
+// Pedido pago no site conta só depois de pago; o que ficou esperando o pagamento ou não foi pago não entra nas contas
+const conta = p => !p.teste && (!p.pag_metodo || p.pag_situacao === 'pago');
 function renderTudo() {
   renderKits(); renderProdutos(); renderPedidos(); renderSite(); renderAjustes();
-  const novos = E.dados.pedidos.filter(p => p.situacao === 'novo' && !p.teste).length;
+  const novos = E.dados.pedidos.filter(p => p.situacao === 'novo' && conta(p)).length;
   $('#nPedidos').hidden = !novos; $('#nPedidos').textContent = novos;
   const pend = E.dados.aparelhos.filter(a => a.situacao === 'pendente').length;
   $('#nAparelhos').hidden = !pend; $('#nAparelhos').textContent = pend;
@@ -831,14 +833,14 @@ function textoEntrega(e) {
 function renderPedidos() {
   const todos = E.dados.pedidos;
   const mes = new Date().toISOString().slice(0, 7);
-  const doMes = todos.filter(p => !p.teste && p.criado_em.slice(0, 7) === mes);
+  const doMes = todos.filter(p => conta(p) && p.criado_em.slice(0, 7) === mes);
   const valor = doMes.reduce((s, p) => s + p.valor_kit * p.qtd_kits, 0);
-  const esperando = todos.filter(p => !p.teste && p.situacao === 'novo').length;
+  const esperando = todos.filter(p => conta(p) && p.situacao === 'novo').length;
   const lista = todos.length ? `<ul class="pedidos">${todos.map(p => {
     const d = p.detalhe;
     return `<li class="pedido ${p.situacao === 'atendido' ? 'atendido' : ''}" data-id="${esc(p.id)}">
       <div class="pedido-topo"><b>${esc(p.nome)}</b><time datetime="${esc(p.criado_em)}">${dataHora(p.criado_em)}</time></div>
-      <p class="pedido-kit">${p.qtd_kits}× ${esc(p.kit_nome)}${p.mudou ? ' <span class="selo selo-falta">com mudanças</span>' : ''}${p.teste ? ' <span class="selo">teste</span>' : ''}${p.situacao === 'novo' && !p.teste ? ' <span class="selo selo-novo">novo</span>' : ''}
+      <p class="pedido-kit">${p.qtd_kits}× ${esc(p.kit_nome)}${p.mudou ? ' <span class="selo selo-falta">com mudanças</span>' : ''}${p.teste ? ' <span class="selo">teste</span>' : ''}${p.situacao === 'novo' && conta(p) ? ' <span class="selo selo-novo">novo</span>' : ''}${seloPagamento(p)}
         <span class="preco">${dinheiro(p.valor_kit * p.qtd_kits)}</span></p>
       <ul>
         ${d.itens.map(i => `<li>${i.qtd}× ${esc(i.nome)}${i.moagem ? ` · ${esc(i.moagem)}` : ''}${i.extra ? ' · acrescentado pelo cliente' : i.aMais ? ` · ${i.aMais} a mais, pelo cliente` : ''}</li>`).join('')}
@@ -848,7 +850,7 @@ function renderPedidos() {
       <p class="linha"><span>Entrega: </span>${esc(textoEntrega(d.entrega))}</p>
       ${d.obs ? `<p class="linha"><span>Obs.: </span>${esc(d.obs)}</p>` : ''}
       ${d.janela?.vista ? `<p class="linha"><span>Janela: </span>${d.janela.incluiu?.length ? `incluiu ${esc(d.janela.incluiu.join(', '))}` : 'viu e não incluiu'}</p>` : ''}
-      <p class="linha"><span>Valor por kit: </span>${dinheiro(p.valor_kit)}, sem o frete</p>
+      ${p.pag_metodo ? dadosDoPagamento(p) : `<p class="linha"><span>Valor por kit: </span>${dinheiro(p.valor_kit)}, sem o frete</p>`}
       <div class="pedido-botoes">
         <a class="btn btn-p btn-cheio" href="${esc(linkWhats(p.contato))}" target="_blank" rel="noopener">WhatsApp ${esc(p.contato)}</a>
         <button type="button" class="btn btn-p" data-acao="atender">${p.situacao === 'atendido' ? 'Voltar para novo' : 'Marcar atendido'}</button>
@@ -862,6 +864,21 @@ function renderPedidos() {
       <div><b>${dinheiro(valor)}</b><span>em kits, sem frete</span></div>
       <div><b>${esperando}</b><span>esperando atendimento</span></div>
     </div>${lista}`;
+}
+// Pago no site (Pagar.me): situação, forma, valores e os dados para a nota (a equipe emite à mão)
+const NOMES_PAG = { pago: ['pago', 'selo-pago'], aguardando: ['esperando o pagamento', ''], falhou: ['não pago', 'selo-falta'], cancelado: ['não pago', 'selo-falta'] };
+function seloPagamento(p) {
+  if (!p.pag_metodo) return '';
+  const [nome, classe] = NOMES_PAG[p.pag_situacao] || NOMES_PAG.aguardando;
+  return ` <span class="selo ${classe}">${p.pag_metodo === 'pix' ? 'Pix' : 'cartão'}: ${nome}</span>`;
+}
+const formatarDoc = d => (String(d || '').length === 14 ? String(d).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : String(d || '').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'));
+function dadosDoPagamento(p) {
+  const c = p.detalhe.cliente || {}, e = c.endereco;
+  const total = p.valor_kit * p.qtd_kits + (p.frete || 0);
+  return `<p class="linha"><span>Pagamento: </span>${p.pag_metodo === 'pix' ? 'Pix' : 'Cartão de crédito, à vista'} · ${dinheiro(total)}${p.frete ? ` (com ${dinheiro(p.frete)} de frete)` : ', sem frete'}${p.pago_em ? ` · pago em ${dataHora(p.pago_em)}` : ''}</p>
+      <p class="linha"><span>Para a nota: </span>${esc(p.nome)} · ${c.documento?.length === 14 ? 'CNPJ' : 'CPF'} ${esc(formatarDoc(c.documento))} · ${esc(c.email || '')}</p>
+      ${e ? `<p class="linha"><span>Endereço: </span>${esc(`${e.rua}, ${e.numero}${e.complemento ? `, ${e.complemento}` : ''} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')}`)}</p>` : ''}`;
 }
 $('#abaPedidos').addEventListener('click', async e => {
   const alvo = e.target.closest('[data-acao]');

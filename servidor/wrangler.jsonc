@@ -31,7 +31,10 @@
     // o frame-ancestors em publico/_headers.
     "ERP_ORIGENS": "https://cafes.bloomingclub.com.br",
     // Projeto do Firebase do ERP: quem está logado nele e é membro ativo da equipe abre o painel dentro do ERP.
-    "FIREBASE_PROJETO": "producao-blooming-app"
+    "FIREBASE_PROJETO": "producao-blooming-app",
+    // Pagamento no site pela Pagar.me: "teste" usa o segredo PAGARME_SK_TESTE e marca o pedido como teste;
+    // "producao" usa PAGARME_SK. Os segredos o Adriano cadastra no Cloudflare (nunca aqui).
+    "PAGARME_MODO": "teste"
   },
   "observability": {
     "enabled": true,

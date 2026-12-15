@@ -243,11 +243,11 @@
           <div class="opcoes-entrega" role="radiogroup" aria-label="Como receber">
             <label class="opcao">
               <input type="radio" name="entrega" value="local">
-              <span class="opcao-corpo"><b>Entrega em Erechim</b><small>Você escolhe o dia e o período.</small></span>
+              <span class="opcao-corpo"><b>Entrega em Erechim</b><small>Você escolhe o dia e o período. Sem frete.</small></span>
             </label>
             <label class="opcao">
               <input type="radio" name="entrega" value="retirar">
-              <span class="opcao-corpo"><b>Retirar na Blooming</b><small>Em Erechim. Avisamos pelo WhatsApp quando estiver pronto.</small></span>
+              <span class="opcao-corpo"><b>Retirar na Blooming</b><small>Em Erechim, sem frete. Avisamos pelo WhatsApp quando estiver pronto.</small></span>
             </label>
             <div id="agenda" class="agenda agenda-local" hidden>
               <p class="campo-rotulo" id="rotDia">Dia da entrega</p>
@@ -261,7 +261,7 @@
             </label>
             <label class="opcao">
               <input type="radio" name="entrega" value="envio">
-              <span class="opcao-corpo"><b>Enviar para outra cidade</b><small>Por transportadora. O frete sai pelo CEP.</small></span>
+              <span class="opcao-corpo"><b>Enviar para outra cidade</b><small>Por transportadora. Frete de R$ 30.</small></span>
             </label>
             <div id="prazoEnvio" class="agenda agenda-envio" hidden>
               <label class="campo">Precisa chegar até <span class="opcional">(opcional)</span>
@@ -293,14 +293,46 @@
 
         <div class="fechar-caminhos">
           <div id="caminhoSite" class="caminho" hidden>
-            <h2 class="bloco-titulo">Comprar no site</h2>
-            <p class="nota">Você vai para o carrinho da Blooming Club, informa o endereço e vê o frete antes de pagar.</p>
-            <button type="button" id="irSite" class="pilula pilula-acento pilula-grande pilula-bloco">Comprar no site</button>
+            <h2 class="bloco-titulo">Pagar no site</h2>
+            <p class="nota">Sem cadastro. Pix aqui mesmo ou cartão no ambiente seguro da Pagar.me.</p>
+            <form id="formSite" novalidate>
+              <div class="duas">
+                <label class="campo">Nome completo <input name="nome" autocomplete="name" maxlength="80"></label>
+                <label class="campo">CPF <span class="opcional">(ou CNPJ, para a nota)</span><input name="documento" inputmode="numeric" maxlength="18"></label>
+              </div>
+              <div class="duas">
+                <label class="campo">E-mail <input name="email" type="email" inputmode="email" autocomplete="email" maxlength="120"></label>
+                <label class="campo">WhatsApp <input name="telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(54) 99999-9999" maxlength="20"></label>
+              </div>
+              <fieldset id="enderecoSite" class="endereco" hidden>
+                <legend class="campo-rotulo">Endereço de entrega</legend>
+                <div class="duas">
+                  <label class="campo">CEP <input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="99700-000"></label>
+                  <label class="campo">Número <input name="numero" autocomplete="address-line2" maxlength="20"></label>
+                </div>
+                <label class="campo">Rua <input name="rua" autocomplete="address-line1" maxlength="120"></label>
+                <div class="duas">
+                  <label class="campo">Complemento <span class="opcional">(opcional)</span><input name="complemento" maxlength="60"></label>
+                  <label class="campo">Bairro <input name="bairro" maxlength="60"></label>
+                </div>
+                <div class="duas">
+                  <label class="campo">Cidade <input name="cidade" autocomplete="address-level2" maxlength="60"></label>
+                  <label class="campo">Estado (UF) <input name="uf" autocomplete="address-level1" maxlength="2" placeholder="RS"></label>
+                </div>
+              </fieldset>
+              <p class="campo-rotulo" id="rotMetodo">Como pagar</p>
+              <div class="metodos" role="radiogroup" aria-labelledby="rotMetodo">
+                <label class="opcao"><input type="radio" name="metodo" value="pix"><span class="opcao-corpo"><b>Pix</b><small>QR code aqui na loja. Confirma na hora.</small></span></label>
+                <label class="opcao"><input type="radio" name="metodo" value="cartao"><span class="opcao-corpo"><b>Cartão de crédito</b><small>Na página segura da Pagar.me, à vista.</small></span></label>
+              </div>
+              <p id="erroSite" class="erro" role="alert"></p>
+              <button id="pagar" class="pilula pilula-acento pilula-grande pilula-bloco" type="submit">Pagar</button>
+            </form>
             <p class="ou"><span>ou</span></p>
           </div>
           <form id="formWhats" class="caminho" novalidate>
             <h2 class="bloco-titulo">Pedir pelo WhatsApp</h2>
-            <p class="nota">A equipe recebe o kit, confirma o frete e a entrega e fecha com você por lá.</p>
+            <p class="nota">A equipe recebe o kit, confirma a entrega e fecha com você por lá.</p>
             <div class="duas">
               <label class="campo">Seu nome <input name="nome" autocomplete="name" maxlength="80" required></label>
               <label class="campo">Seu WhatsApp <input name="contato" type="tel" inputmode="tel" autocomplete="tel" placeholder="(54) 99999-9999" maxlength="20" required></label>
@@ -321,9 +353,42 @@
             <svg viewBox="0 0 24 24" width="30" height="30"><path d="m6.5 12.5 3.6 3.6 7.4-7.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </div>
           <h1>Pedido recebido.</h1>
-          <p>Agora é só mandar a mensagem no WhatsApp: a equipe confirma o frete, a entrega e o pagamento por lá.</p>
+          <p>Agora é só mandar a mensagem no WhatsApp: a equipe confirma a entrega e o pagamento por lá.</p>
           <a id="abrirWhats" class="pilula pilula-whats pilula-grande pilula-bloco" target="_blank" rel="noopener">Abrir o WhatsApp</a>
           <button id="outroKit" class="btn-texto" type="button">Escolher outro kit</button>
+        </div>
+      </section>
+      <section id="telaPix" class="enviado" hidden>
+        <div class="cartao-ok cartao-pix">
+          <h1>Pague com Pix</h1>
+          <p>Abra o app do banco e leia o QR code, ou copie o código. A confirmação aparece aqui sozinha.</p>
+          <img id="pixImagem" class="pix-qr" alt="QR code do Pix" width="220" height="220">
+          <p class="pix-valor" id="pixValor"></p>
+          <textarea id="pixCodigo" class="pix-codigo" rows="3" readonly aria-label="Código Pix copia e cola"></textarea>
+          <button id="pixCopiar" class="pilula pilula-acento pilula-grande pilula-bloco" type="button">Copiar código Pix</button>
+          <p class="nota pix-espera" id="pixEspera">Aguardando o pagamento…</p>
+          <button class="btn-texto" type="button" data-voltar-pagar>Voltar e trocar a forma de pagamento</button>
+        </div>
+      </section>
+
+      <section id="telaCartao" class="enviado" hidden>
+        <div class="cartao-ok">
+          <h1>Finalize no cartão</h1>
+          <p>O pagamento abriu numa janela segura da Pagar.me. Quando terminar, a confirmação aparece aqui.</p>
+          <a id="cartaoAbrir" class="pilula pilula-acento pilula-grande pilula-bloco" target="pagarme" rel="opener">Abrir o pagamento</a>
+          <p class="nota pix-espera">Aguardando o pagamento…</p>
+          <button class="btn-texto" type="button" data-voltar-pagar>Voltar e trocar a forma de pagamento</button>
+        </div>
+      </section>
+
+      <section id="telaPago" class="enviado" hidden>
+        <div class="cartao-ok">
+          <div class="selo-ok" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30"><path d="m6.5 12.5 3.6 3.6 7.4-7.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <h1>Pagamento confirmado.</h1>
+          <p id="pagoTexto">Seu kit já está com a equipe. A gente confirma a entrega pelo WhatsApp.</p>
+          <button class="btn-texto" type="button" data-outro-kit>Escolher outro kit</button>
         </div>
       </section>
     </div>

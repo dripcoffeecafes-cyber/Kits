@@ -139,7 +139,7 @@ with sync_playwright() as p:
     msg = urllib.parse.unquote(link.split('text=')[1])
     print('--- mensagem do WhatsApp ---'); print(msg); print('---')
     assert link.startswith('https://wa.me/5554997081666?text=')
-    assert 'R$ 383,50 por kit (R$ 767,00 no total), sem o frete' in msg and 'Sem: 1× Xícara de cerâmica grande' in msg and '3× Café Especial 250g · Moagem Grossa (Prensa Francesa) · 2 a mais' in msg and '1× Prensa Francesa · acrescentado' in msg, msg
+    assert 'R$ 383,50 por kit (R$ 767,00 os 2 kits)' in msg and 'Sem frete' in msg and 'Sem: 1× Xícara de cerâmica grande' in msg and '3× Café Especial 250g · Moagem Grossa (Prensa Francesa) · 2 a mais' in msg and '1× Prensa Francesa · acrescentado' in msg, msg
     pg.wait_for_timeout(300)
     pg.screenshot(path=f'{TELAS}/l07-enviado.png')
     # o pedido chegou ao servidor com o mesmo valor

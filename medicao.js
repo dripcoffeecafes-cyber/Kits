@@ -1,7 +1,8 @@
 // Medição da loja: Pixel_Blooming (Meta) e GA4 do grupo, os mesmos do www (grupo/01; sem Pixel novo).
 // Código oficial de cada um, direto aqui, porque o GTM do www não está nas contas do grupo e não aceita eventos novos.
 // Só mede no endereço público: no computador de teste e nas prévias, nada sai.
-// Eventos: PageView/page_view (toda visita), ViewContent/view_item (abriu um kit) e Contact/generate_lead (pediu pelo WhatsApp).
+// Eventos: PageView/page_view (toda visita), ViewContent/view_item (abriu um kit), Contact/generate_lead (pediu pelo WhatsApp)
+// e Purchase/purchase (pagou no site, depois da confirmação da Pagar.me; uma vez por pedido).
 (function () {
   var PIXEL = '37223558280621758';
   var GA4 = 'G-BEN4NNW1F8';
@@ -27,7 +28,7 @@
   gtag('js', new Date());
   gtag('config', GA4);
 
-  // medir('kit' | 'pedido', { id, nome, valor, qtd }); valor em centavos, como em regras.js
+  // medir('kit' | 'pedido' | 'compra', { id, nome, valor, qtd, pedido }); valor em centavos, como em regras.js
   window.medir = function (tipo, d) {
     try {
       var valor = Math.round(Number(d.valor) || 0) / 100;
@@ -38,6 +39,9 @@
       } else if (tipo === 'pedido') {
         fbq('track', 'Contact', { content_ids: [d.id], content_name: d.nome, content_type: 'product', num_items: d.qtd, value: valor, currency: 'BRL' });
         gtag('event', 'generate_lead', { currency: 'BRL', value: valor, items: [item] });
+      } else if (tipo === 'compra') {
+        fbq('track', 'Purchase', { content_ids: [d.id], content_name: d.nome, content_type: 'product', num_items: d.qtd, value: valor, currency: 'BRL' }, { eventID: d.pedido });
+        gtag('event', 'purchase', { transaction_id: d.pedido, currency: 'BRL', value: valor, items: [item] });
       }
     } catch (e) { /* a medição nunca atrapalha a loja */ }
   };

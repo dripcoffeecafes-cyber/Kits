@@ -1,10 +1,11 @@
 // Loja de kits de presente: vitrine + página do kit.
 // O cliente escolhe um kit pronto (foto e preço definidos no Painel dos kits), pode retirar ou incluir só o que
-// o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp.
+// o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp
+// ou paga no site, sem cadastro (Pix na loja; cartão no checkout da Pagar.me), quando LOJA.compraNoSite está ligado.
 // O catálogo vem do servidor dos kits (loja.js > api). A regra de preço é a de regras.js, a mesma do servidor.
 import { LOJA } from './loja.js';
 import { LUGARES, LUGAR } from './fotos-site.js';
-import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS, comOferta } from './regras.js';
+import { valorDoKit, itensFinais, itensRetirados, linhaDoPedido, MOAGENS, moagemValida, dinheiro, MAX_KITS, comOferta, freteDaEntrega } from './regras.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -12,9 +13,23 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LS_RASCUNHO = 'kit_cliente_rascunho_v3';
 const LS_CATALOGO = 'kits_catalogo_v1';
 const TOTAL_PASSOS = 3;
+// Telas depois de fechar: pedido pelo WhatsApp, Pix, cartão (aguardando) e pagamento confirmado
+const TELAS = ['#enviado', '#telaPix', '#telaCartao', '#telaPago'];
 const NOMES_PASSOS = ['Kit', 'Presente', 'Fechar'];
 const computador = () => matchMedia('(min-width: 1024px)').matches;
 // Em teste no próprio computador dá para apontar a loja para outro servidor (localStorage kits_api)
+// Pagar no site: ligado em loja.js. No computador de teste, ou na prévia (localStorage kits_previa_pagamento = '1'), liga só
+// neste navegador, para conferir antes de ligar para todos; o servidor está em modo teste até o PAGARME_MODO mudar.
+// O link da prévia (?previa=pagamento) liga neste aparelho; ?previa=fim desliga.
+const COMPRA_NO_SITE = (() => {
+  if (LOJA.compraNoSite) return true;
+  try {
+    const q = new URLSearchParams(location.search).get('previa');
+    if (q === 'pagamento') localStorage.setItem('kits_previa_pagamento', '1');
+    if (q === 'fim') localStorage.removeItem('kits_previa_pagamento');
+    return localStorage.getItem('kits_previa_pagamento') === '1';
+  } catch { return false; }
+})();
 const API = (() => {
   try { if (['localhost', '127.0.0.1'].includes(location.hostname)) return localStorage.getItem('kits_api') || LOJA.api; } catch { /* sem armazenamento */ }
   return LOJA.api;
@@ -197,20 +212,20 @@ let esperaCorte;
 window.addEventListener('resize', () => { clearTimeout(esperaCorte); esperaCorte = setTimeout(marcarListasCortadas, 200); });
 
 function renderFaq() {
-  const fechar = LOJA.compraNoSite
-    ? 'No site, você paga no carrinho da Blooming Club, com o frete calculado pelo CEP. Pelo WhatsApp, a equipe confirma o frete e combina o pagamento.'
-    : 'Pelo WhatsApp: a mensagem sai pronta com o kit, a equipe confirma o frete e a entrega e combina o pagamento.';
+  const fechar = COMPRA_NO_SITE
+    ? 'No site, sem cadastro: Pix na hora ou cartão de crédito na página segura da Pagar.me. Ou pelo WhatsApp: a mensagem sai pronta e a equipe combina a entrega e o pagamento.'
+    : 'Pelo WhatsApp: a mensagem sai pronta com o kit, a equipe confirma a entrega e combina o pagamento.';
   const perguntas = [
     ['Quando eu recebo o kit?', `Em ${LOJA.entrega.cidadeLocal}, você escolhe o dia e o período da entrega no pedido, de manhã (${janelaDe('manha')?.horas}) ou à tarde (${janelaDe('tarde')?.horas}). Também dá para retirar na Blooming. Para outras cidades, soma-se o prazo da transportadora. Com pressa, fale com a gente pelo WhatsApp e vemos o que dá para fazer.`],
     ['Posso mudar o que vem no kit?', 'Em alguns kits, sim: a página do kit mostra o que dá para tirar e o que dá para acrescentar, e o valor se ajusta na hora. Para outra combinação, fale com a gente pelo WhatsApp.'],
     ['Posso escolher a moagem?', 'Sim, a de cada café em pacote: em grãos, fina (espresso e moka), média (coado e filtro) ou grossa (prensa francesa). Os Drip Coffees já vêm moídos.'],
     ['Como eu fecho o pedido?', fechar],
-    ['Quanto custa o frete?', 'Depende do CEP de entrega. Você vê o valor antes de pagar.'],
+    ['Quanto custa o frete?', `Em ${LOJA.entrega.cidadeLocal} e na retirada, não tem frete. Para outras cidades, ${dinheiro(freteDaEntrega('envio'))} por pedido.`],
     ['O cartão tem custo?', `Não. Você escreve a mensagem (até ${LOJA.cartaoMax} caracteres), quem envia e quem recebe.`],
     ['Posso mandar kits para endereços diferentes?', 'Sim. Escolha o kit e peça pelo WhatsApp: a equipe combina cada entrega.'],
   ];
   $('#faq').innerHTML = perguntas.map(([p, r]) => `<details><summary>${esc(p)}</summary><p>${esc(r)}</p></details>`).join('');
-  $('#passoFechar').textContent = LOJA.compraNoSite ? 'No site, com o frete pelo CEP, ou pelo WhatsApp.' : 'Pelo WhatsApp, com a mensagem pronta para a equipe.';
+  $('#passoFechar').textContent = COMPRA_NO_SITE ? 'No site, com Pix ou cartão, ou pelo WhatsApp.' : 'Pelo WhatsApp, com a mensagem pronta para a equipe.';
 }
 
 // ---------------- Passo 1: o kit ----------------
@@ -359,14 +374,17 @@ function renderRevisao() {
     </div>`;
   $('#qtdKits').value = String(s.qtdKits);
   renderTotais();
-  $('#caminhoSite').hidden = !LOJA.compraNoSite;
+  atualizarSite();
 }
 function renderTotais() {
   const t = totais();
+  const frete = freteDaEntrega(s.entrega.tipo);
+  const muitos = t && t.n >= 10 ? ' Para muitos kits ou endereços diferentes, a gente combina tudo pelo WhatsApp.' : '';
   $('#totais').innerHTML = t ? `
     ${linhasValores(t)}
-    ${t.n > 1 ? `<div class="valor-linha valor-geral"><span>Total (${t.n} kits)</span><strong>${dinheiro(t.total)}</strong></div>` : ''}
-    ${s.entrega.tipo === 'retirar' ? '' : `<p class="nota">${s.entrega.tipo === 'combinar' ? 'A entrega a gente combina pelo WhatsApp.' : 'Frete à parte, calculado pelo CEP.'}${t.n >= 10 ? ' Para muitos kits ou endereços diferentes, a gente combina tudo pelo WhatsApp.' : ''}</p>`}` : '';
+    ${frete ? `<div class="valor-linha"><span>Frete</span><strong>${dinheiro(frete)}</strong></div>` : ''}
+    ${t.n > 1 || frete ? `<div class="valor-linha valor-geral"><span>Total${t.n > 1 ? ` (${t.n} kits)` : ''}</span><strong>${dinheiro(t.total + (frete || 0))}</strong></div>` : ''}
+    ${frete == null ? `<p class="nota">A entrega a gente combina pelo WhatsApp.${muitos}</p>` : frete === 0 ? `<p class="nota">Sem frete.${muitos}</p>` : muitos ? `<p class="nota">${muitos.trim()}</p>` : ''}` : '';
 }
 
 // ---------------- Resumo: painel ao lado (computador) e barra (celular) ----------------
@@ -393,7 +411,7 @@ function renderResumo() {
   const ba = $('#barraAvancar');
   ba.textContent = s.passo === 1 ? 'Continuar' : 'Revisar';
   ba.classList.toggle('esperando', !pronto);
-  $('#barra').hidden = s.modo !== 'kit' || s.passo === TOTAL_PASSOS || !$('#enviado').hidden;
+  $('#barra').hidden = s.modo !== 'kit' || s.passo === TOTAL_PASSOS || TELAS.some(t => !$(t).hidden);
 }
 function renderEtapas() {
   $$('.etapa').forEach(b => {
@@ -456,7 +474,7 @@ function mostrarPasso(passo, { rolar = true } = {}) {
   s.passo = passo;
   document.body.dataset.etapa = String(passo);
   $$('.passo').forEach(el => { el.hidden = Number(el.dataset.etapa) !== passo; });
-  $('#enviado').hidden = true;
+  TELAS.forEach(t => { $(t).hidden = true; });
   $('#carregando').hidden = true; $('#erroCarga').hidden = true;
   if (passo === 1) renderKitPagina();
   if (passo === 2) renderPresente();
@@ -695,7 +713,7 @@ function escolherEntrega(tipo) {
   $$('input[name="entrega"]').forEach(r => { r.checked = r.value === tipo; });
   $('#agenda').hidden = s.entrega.tipo !== 'local';
   $('#prazoEnvio').hidden = s.entrega.tipo !== 'envio';
-  guardarRascunho(); renderResumo(); renderTotais();
+  guardarRascunho(); renderResumo(); renderTotais(); atualizarSite();
 }
 $$('input[name="entrega"]').forEach(r => {
   const opcao = r.closest('.opcao');
@@ -733,18 +751,224 @@ qtdInput.addEventListener('focus', () => qtdInput.select());
 qtdInput.addEventListener('input', () => { qtdInput.value = qtdInput.value.replace(/\D/g, '').slice(0, 4); s.qtdKits = lerQtd(); renderTotais(); });
 qtdInput.addEventListener('blur', () => { s.qtdKits = lerQtd(); qtdInput.value = String(s.qtdKits); renderTotais(); guardarRascunho(); });
 
-// ---------------- Fechar: site (fase 2) ----------------
-// O carrinho da Betalabs vai ler ?blooming_kit= (checkout-drip.js, fase 2 de app/03).
-$('#irSite').addEventListener('click', () => {
-  if (!LOJA.compraNoSite || !podeAvancar(true, TOTAL_PASSOS)) return;
-  const t = totais();
-  const pacote = { v: 2, qtd: t.n, kit: t.kit.id, nome: nomeDoPedido(t), itens: t.itens.map(l => ({ id: l.id, qtd: l.qtd, moagem: l.moagemNome || undefined })), valor: t.valor / 100, texto: textoCampoKit(t) };
-  location.href = `${LOJA.carrinho}?blooming_kit=${encodeURIComponent(JSON.stringify(pacote))}`;
+// ---------------- Fechar: pagar no site (Pagar.me, Adriano 15/12/2026) ----------------
+// Sem cadastro. O servidor refaz o valor, grava o pedido e abre o pagamento na Pagar.me. Pix: o QR code aparece aqui.
+// Cartão: só no checkout da Pagar.me, numa janela por cima da loja (sem janela, vai e volta pela página dela); o número
+// do cartão nunca é digitado nesta página. "Pago" só depois que o servidor confere na Pagar.me.
+const formSite = $('#formSite');
+const SS_PAGAMENTO = 'kits_pagamento';
+let pagamento = null, cicloPag = 0, janelaPag = null;
+
+function mostrarTela(sel) {
+  $$('.passo').forEach(el => { el.hidden = true; });
+  TELAS.forEach(t => { $(t).hidden = t !== sel; });
+  document.body.dataset.etapa = 'enviado';
+  $('#barra').hidden = true;
+  window.scrollTo({ top: 0 });
+}
+// O pagamento no site aparece só quando a entrega tem valor fechado (regras.js > freteDaEntrega)
+function atualizarSite() {
+  const pode = COMPRA_NO_SITE && freteDaEntrega(s.entrega.tipo) != null;
+  $('#caminhoSite').hidden = !pode;
+  const comEndereco = s.entrega.tipo === 'local' || s.entrega.tipo === 'envio';
+  $('#enderecoSite').hidden = !comEndereco;
+  if (s.entrega.tipo === 'local') {
+    if (!formSite.cidade.value.trim()) formSite.cidade.value = LOJA.entrega.cidadeLocal;
+    if (!formSite.uf.value.trim()) formSite.uf.value = 'RS';
+  }
+}
+function formatarDocumento(v) {
+  const d = v.replace(/\D/g, '').slice(0, 14);
+  if (d.length <= 11) return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+  return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2}).*/, '$1.$2.$3/$4-$5');
+}
+function mascara(campo, formatar) {
+  formSite[campo].addEventListener('input', e => {
+    if (e.inputType && e.inputType.startsWith('delete')) return;
+    formSite[campo].value = formatar(formSite[campo].value);
+  });
+}
+mascara('documento', formatarDocumento);
+mascara('telefone', v => formatarTelefone(v));
+mascara('cep', v => { const d = v.replace(/\D/g, '').slice(0, 8); return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d; });
+mascara('uf', v => v.replace(/[^a-z]/gi, '').slice(0, 2).toUpperCase());
+// CEP: completa rua, bairro, cidade e estado pelo ViaCEP (só o que estiver vazio; o cliente confere e corrige)
+let cepBuscado = '';
+formSite.cep.addEventListener('input', async () => {
+  const cep = formSite.cep.value.replace(/\D/g, '');
+  if (cep.length !== 8 || cep === cepBuscado) return;
+  cepBuscado = cep;
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+    const d = await r.json();
+    if (d.erro) return;
+    for (const [campo, valor] of [['rua', d.logradouro], ['bairro', d.bairro], ['cidade', d.localidade], ['uf', d.uf]]) {
+      if (valor && (!formSite[campo].value.trim() || campo === 'cidade' || campo === 'uf')) formSite[campo].value = valor;
+    }
+    (formSite.rua.value ? formSite.numero : formSite.rua).focus();
+  } catch { /* sem CEP automático: o cliente digita */ }
 });
-function textoCampoKit(t) {
-  return [nomeDoPedido(t), ...t.itens.map(linhaItem), ...t.retirados.map(l => `Sem ${l.qtd}× ${l.nome}`),
-    s.cartao.ligado ? `Cartão ${nomesDoCartao() || 'sem nomes'}: “${s.cartao.msg.trim()}”` : 'Sem cartão', textoEntrega(),
-  ].filter(Boolean).join(' | ').slice(0, 1500);
+
+// O que vai para o servidor (o mesmo pedido do WhatsApp e do site)
+function corpoDoPedido(t) {
+  return {
+    kit: t.kit.id, escolha: t.escolha, qtdKits: t.n,
+    moagens: Object.fromEntries(t.itens.filter(l => l.moagemNome).map(l => [l.id, l.moagemNome])),
+    cartao: s.cartao.ligado ? { ligado: true, para: s.cartao.para.trim(), de: s.cartao.de.trim(), msg: s.cartao.msg.trim() } : { ligado: false },
+    entrega: s.entrega, teste: LOJA.emConstrucao, ofertaVista: s.ofertaVista,
+  };
+}
+const guardarPagamento = () => { try { sessionStorage.setItem(SS_PAGAMENTO, JSON.stringify(pagamento)); } catch { /* sem armazenamento */ } };
+
+formSite.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (s.enviando) return;
+  const erro = $('#erroSite');
+  erro.textContent = '';
+  if (!podeAvancar(true, TOTAL_PASSOS)) return;
+  const t = totais();
+  if (!t) return;
+  const f = formSite;
+  const falta = (campo, msg) => { erro.textContent = msg; campo?.focus(); };
+  const endereco = $('#enderecoSite').hidden ? null : Object.fromEntries(['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'].map(c => [c, f[c].value.trim()]));
+  const cliente = { nome: f.nome.value.trim(), documento: f.documento.value, email: f.email.value.trim(), telefone: f.telefone.value, endereco };
+  // conferência rápida aqui; o servidor confere tudo de novo
+  if (cliente.nome.split(/\s+/).filter(Boolean).length < 2) return falta(f.nome, 'Digite o nome completo.');
+  const doc = cliente.documento.replace(/\D/g, '');
+  if (doc.length !== 11 && doc.length !== 14) return falta(f.documento, 'Digite o CPF (ou o CNPJ).');
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(cliente.email)) return falta(f.email, 'Confira o e-mail.');
+  if (cliente.telefone.replace(/\D/g, '').length < 10) return falta(f.telefone, 'Digite o WhatsApp com DDD.');
+  if (endereco) for (const c of ['cep', 'rua', 'numero', 'bairro', 'cidade', 'uf']) if (!endereco[c]) return falta(f[c], 'Complete o endereço de entrega.');
+  const metodo = f.metodo.value;
+  if (!metodo) return falta(f.querySelector('[name="metodo"]'), 'Escolha Pix ou cartão.');
+
+  // A janela do cartão abre já no toque: depois da resposta do servidor o navegador a bloquearia
+  janelaPag = null;
+  if (metodo === 'cartao') {
+    try {
+      janelaPag = window.open('', 'pagarme', 'popup,width=520,height=760');
+      if (janelaPag) janelaPag.document.write('<title>Pagamento</title><p style="font:16px system-ui,sans-serif;padding:28px;color:#555">Abrindo o pagamento seguro da Pagar.me…</p>');
+    } catch { janelaPag = null; }
+  }
+  const botao = $('#pagar');
+  s.enviando = true; botao.disabled = true; botao.textContent = 'Abrindo o pagamento…';
+  let r;
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), 20000);
+  try {
+    const resp = await fetch(`${API}/api/pagamentos`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...corpoDoPedido(t), metodo, cliente }), signal: controle.signal });
+    r = { status: resp.status, ...(await resp.json().catch(() => ({}))) };
+  } catch { r = { status: 0 }; } finally { clearTimeout(timer); }
+  s.enviando = false; botao.disabled = false; botao.textContent = 'Pagar';
+  if (r.status !== 201) {
+    try { janelaPag?.close(); } catch { /* já fechada */ }
+    janelaPag = null;
+    if (r.status === 409) { erro.textContent = 'Este kit acabou de mudar na loja. Vamos atualizar a página para você conferir.'; await carregar(); return; }
+    erro.textContent = r.erro || 'Não deu para abrir o pagamento agora. Tente de novo ou peça pelo WhatsApp.';
+    return;
+  }
+  pagamento = { id: r.id, metodo, total: r.total, kitId: t.kit.id, kitNome: t.kit.nome, qtd: t.n, checkout: r.checkout || '', pix: r.pix || null };
+  guardarPagamento();
+  if (metodo === 'pix') mostrarPix();
+  else if (janelaPag && !janelaPag.closed) { janelaPag.location.href = r.checkout; mostrarCartao(); }
+  else { location.href = r.checkout; return; }   // janela bloqueada: vai para a página da Pagar.me e volta em #pago/<id>
+  acompanhar();
+});
+
+function mostrarPix() {
+  const p = pagamento.pix || {};
+  $('#pixImagem').src = p.imagem || '';
+  $('#pixCodigo').value = p.codigo || '';
+  $('#pixValor').textContent = dinheiro(pagamento.total);
+  $('#pixCopiar').textContent = 'Copiar código Pix';
+  mostrarTela('#telaPix');
+}
+function mostrarCartao() {
+  $('#cartaoAbrir').href = pagamento.checkout || '#';
+  $('#cartaoAbrir').hidden = !pagamento.checkout;
+  mostrarTela('#telaCartao');
+}
+$('#pixCopiar').addEventListener('click', async () => {
+  const campo = $('#pixCodigo');
+  try { await navigator.clipboard.writeText(campo.value); } catch { campo.select(); document.execCommand?.('copy'); }
+  $('#pixCopiar').textContent = 'Código copiado';
+});
+
+// Pergunta ao servidor (que confere na Pagar.me) até o pagamento ser confirmado
+async function conferirAgora() {
+  if (!pagamento) return;
+  try {
+    const r = await fetch(`${API}/api/pagamentos/${pagamento.id}`);
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.situacao === 'pago') pago(d);
+    else if (d.situacao === 'falhou' || d.situacao === 'cancelado') naoPago();
+  } catch { /* tenta de novo no próximo ciclo */ }
+}
+function acompanhar() {
+  clearInterval(cicloPag);
+  const inicio = Date.now();
+  cicloPag = setInterval(() => {
+    if (Date.now() - inicio > 70 * 60e3) { clearInterval(cicloPag); return; }
+    if (document.visibilityState === 'visible') conferirAgora();
+  }, 4000);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pagamento) conferirAgora(); });
+
+function pago(d) {
+  clearInterval(cicloPag);
+  try { janelaPag?.close(); } catch { /* já fechada */ }
+  const p = pagamento;
+  pagamento = null;
+  try { sessionStorage.removeItem(SS_PAGAMENTO); localStorage.removeItem(LS_RASCUNHO); } catch { /* sem armazenamento */ }
+  // Pixel e GA4: uma compra por pedido, mesmo que a confirmação chegue em duas abas
+  try {
+    const chave = `kits_compra_${p.id}`;
+    if (!localStorage.getItem(chave)) {
+      localStorage.setItem(chave, '1');
+      window.medir?.('compra', { pedido: p.id, id: d.kit || p.kitId, nome: d.kitNome || p.kitNome, valor: d.total ?? p.total, qtd: d.qtd || p.qtd });
+    }
+  } catch { /* sem armazenamento: não mede, para não medir duas vezes */ }
+  $('#pagoTexto').textContent = `Pedido ${p.id.slice(0, 8).toUpperCase()}. Seu kit já está com a equipe, e a gente confirma a entrega pelo WhatsApp.`;
+  mostrarTela('#telaPago');
+}
+function naoPago() {
+  clearInterval(cicloPag);
+  try { janelaPag?.close(); } catch { /* já fechada */ }
+  pagamento = null;
+  try { sessionStorage.removeItem(SS_PAGAMENTO); } catch { /* sem armazenamento */ }
+  voltarAoPagamento();
+  $('#erroSite').textContent = 'O pagamento não foi concluído. Tente de novo ou escolha outra forma.';
+}
+function voltarAoPagamento() {
+  clearInterval(cicloPag);
+  TELAS.forEach(t => { $(t).hidden = true; });
+  if (s.kitId && acharKit(s.kitId)) { history.replaceState(null, '', enderecoKit(s.kitId, TOTAL_PASSOS)); mostrarModo('kit'); mostrarPasso(TOTAL_PASSOS); }
+  else voltarVitrine();
+}
+$$('[data-voltar-pagar]').forEach(b => b.addEventListener('click', () => {
+  try { janelaPag?.close(); } catch { /* já fechada */ }
+  pagamento = null;
+  try { sessionStorage.removeItem(SS_PAGAMENTO); } catch { /* sem armazenamento */ }
+  voltarAoPagamento();
+}));
+$$('[data-outro-kit]').forEach(b => b.addEventListener('click', recomecar));
+
+// Volta da página da Pagar.me (#pago/<pedido>) ou recarregou a página no meio do pagamento
+function retomarPagamento() {
+  const m = location.hash.match(/^#pago\/([a-f0-9-]{36})$/);
+  try { pagamento = JSON.parse(sessionStorage.getItem(SS_PAGAMENTO) || 'null'); } catch { pagamento = null; }
+  if (m) {
+    if (!pagamento || pagamento.id !== m[1]) pagamento = { id: m[1], metodo: 'cartao', total: 0, kitId: '', kitNome: '', qtd: 1, checkout: '' };
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (!pagamento?.id) { pagamento = null; return false; }
+  mostrarModo('kit');
+  if (pagamento.metodo === 'pix' && pagamento.pix) mostrarPix(); else mostrarCartao();
+  conferirAgora();
+  acompanhar();
+  return true;
 }
 
 // ---------------- Fechar: WhatsApp ----------------
@@ -779,7 +1003,8 @@ function mensagemWhats(nome, obs, t, valor) {
     `Entrega: ${textoEntrega()}`,
     '',
     `Quantidade: ${t.n} ${t.n === 1 ? 'kit' : 'kits'}`,
-    `Valor: ${dinheiro(valor)} por kit${t.n > 1 ? ` (${dinheiro(valor * t.n)} no total)` : ''}, sem o frete`,
+    `Valor: ${dinheiro(valor)} por kit${t.n > 1 ? ` (${dinheiro(valor * t.n)} os ${t.n} kits)` : ''}`,
+    freteDaEntrega(s.entrega.tipo) == null ? 'Frete: a combinar' : freteDaEntrega(s.entrega.tipo) ? `Frete: ${dinheiro(freteDaEntrega(s.entrega.tipo))} · Total: ${dinheiro(valor * t.n + freteDaEntrega(s.entrega.tipo))}` : 'Sem frete',
     `Nome: ${nome}`,
     obs ? `Obs.: ${obs}` : '',
   ].filter((l, i, a) => l || (i > 0 && a[i - 1])).join('\n').trim();
@@ -787,12 +1012,7 @@ function mensagemWhats(nome, obs, t, valor) {
 // Grava o pedido no servidor (aparece no Painel dos kits). Se a internet falhar, o WhatsApp abre do mesmo jeito:
 // a venda não pode parar por causa do registro.
 async function registrarPedido(t, nome, contato, obs) {
-  const corpo = {
-    kit: t.kit.id, escolha: t.escolha, qtdKits: t.n, nome, contato, obs,
-    moagens: Object.fromEntries(t.itens.filter(l => l.moagemNome).map(l => [l.id, l.moagemNome])),
-    cartao: s.cartao.ligado ? { ligado: true, para: s.cartao.para.trim(), de: s.cartao.de.trim(), msg: s.cartao.msg.trim() } : { ligado: false },
-    entrega: s.entrega, teste: LOJA.emConstrucao, ofertaVista: s.ofertaVista,
-  };
+  const corpo = { ...corpoDoPedido(t), nome, contato, obs };
   const controle = new AbortController();
   const timer = setTimeout(() => controle.abort(), 7000);
   try {
@@ -836,11 +1056,7 @@ form.addEventListener('submit', async e => {
   window.medir?.('pedido', { id: t.kit.id, nome: t.kit.nome, valor: valor * t.n, qtd: t.n });
   try { localStorage.removeItem(LS_RASCUNHO); } catch { /* sem armazenamento */ }
   $('#abrirWhats').href = link;
-  $$('.passo').forEach(el => { el.hidden = true; });
-  $('#enviado').hidden = false;
-  document.body.dataset.etapa = 'enviado';
-  $('#barra').hidden = true;
-  window.scrollTo({ top: 0 });
+  mostrarTela('#enviado');
   // No celular, já abre o WhatsApp com a mensagem pronta (o botão continua ali, caso não abra)
   if (matchMedia('(hover: none)').matches) setTimeout(() => { location.href = link; }, 900);
 });
@@ -982,7 +1198,7 @@ function aplicarCatalogo({ kits, site, oferta }) {
   if (s.kitId && !acharKit(s.kitId)) { s.kitId = null; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; }
   renderKits();
   marcarSacola();
-  if (s.modo === 'kit' && $('#enviado').hidden) lerEndereco({ forcar: true });   // (re)abre o kit do endereço com os dados novos
+  if (s.modo === 'kit' && TELAS.every(t => $(t).hidden)) lerEndereco({ forcar: true });   // (re)abre o kit do endereço com os dados novos
 }
 // O último catálogo visto neste aparelho aparece na hora (até um dia); o do servidor vem em seguida e vale.
 async function carregar() {
@@ -1010,6 +1226,6 @@ $('#tentarDeNovo').addEventListener('click', () => { s.falhou = false; $('#erroC
 // ---------------- Início ----------------
 renderFaq();
 renderVagas();
-lerEndereco();
+if (!retomarPagamento()) lerEndereco();
 atualizarBarraVitrine();
 carregar();

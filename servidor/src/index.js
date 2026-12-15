@@ -4,7 +4,7 @@
 //   /painel/api/...   Painel dos kits: só aparelhos liberados
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
-import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta } from '../../regras.js';
+import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta, freteDaEntrega } from '../../regras.js';
 import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
@@ -182,14 +182,14 @@ async function foto(env, id) {
 
 // ---------------- Público: pedido ----------------
 // A loja manda o que o cliente escolheu; o valor é sempre recalculado aqui, pelo cadastro.
-async function criarPedido(request, env) {
+async function limitePedidos(request, env) {
   const ip = await chaveIp(request);
   if (!(await dentroDoLimite(env, `pedido:${ip}`, 8, 3600)) || !(await dentroDoLimite(env, 'pedido:todos', 500, 86400))) {
     throw new Recusa(429, 'Muitos pedidos seguidos. Fale com a gente pelo WhatsApp.');
   }
-  const c = await lerJson(request, 12_000);
-  const nome = texto(c.nome, 80), contato = texto(c.contato, 30);
-  if (!nome || contato.replace(/\D/g, '').length < 10) throw new Recusa(400, 'Confira o nome e o WhatsApp.');
+}
+// Monta o pedido (kit, itens, valor, cartão e entrega) a partir do que a loja mandou. Usado pelo WhatsApp e pelo pagamento.
+async function montarPedido(request, env, c) {
   const kitId = texto(c.kit, 64);
   if (!ID_KIT.test(kitId)) throw new Recusa(400, 'Escolha um kit.');
   const base = new URL(request.url).origin;
@@ -213,12 +213,220 @@ async function criarPedido(request, env) {
   const daJanela = kit.opcionais.filter(o => o.oferta && v.escolha.extras[o.id]).map(o => o.nome);
   const detalhe = { itens, retirados: itensRetirados(kit, v.escolha), cartao, entrega, obs: texto(c.obs, 400),
     ...(c.ofertaVista ? { janela: { vista: true, incluiu: daJanela } } : {}) };
+  return { kit, v, qtdKits, entrega, detalhe };
+}
+
+async function criarPedido(request, env) {
+  await limitePedidos(request, env);
+  const c = await lerJson(request, 12_000);
+  const nome = texto(c.nome, 80), contato = texto(c.contato, 30);
+  if (!nome || contato.replace(/\D/g, '').length < 10) throw new Recusa(400, 'Confira o nome e o WhatsApp.');
+  const { kit, v, qtdKits, detalhe } = await montarPedido(request, env, c);
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO pedidos (id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, teste)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, agora(), nome, contato, kit.id, kit.nome, v.mudou ? 1 : 0, JSON.stringify(detalhe), qtdKits, v.valor, c.teste ? 1 : 0).run();
   return json({ ok: true, id, valorKit: v.valor, total: v.valor * qtdKits }, 201, cors(request, env));
+}
+
+// ---------------- Público: pagamento no site (Pagar.me, Adriano 15/12/2026) ----------------
+// Sem cadastro do cliente. Pix: o QR code aparece na loja. Cartão: só no checkout da Pagar.me (o número do cartão nunca
+// passa por aqui nem pela página da loja). O pedido vira "pago" só depois de conferido na API da Pagar.me: o webhook e a
+// loja apenas pedem a conferência. Chave secreta: segredo do Worker (PAGARME_SK em produção, PAGARME_SK_TESTE em teste),
+// escolhida por PAGARME_MODO (wrangler.jsonc). Em teste, o pedido entra no painel marcado como teste.
+const PAGARME_API = 'https://api.pagar.me/core/v5';
+const PIX_MINUTOS = 60;          // validade do QR code
+const CHECKOUT_MINUTOS = 60;     // validade do checkout do cartão
+const modoTeste = env => env.PAGARME_MODO !== 'producao';
+
+async function pagarme(env, metodo, caminho, corpo) {
+  const chave = modoTeste(env) ? env.PAGARME_SK_TESTE : env.PAGARME_SK;
+  if (!chave) throw new Error('chave da Pagar.me não configurada');
+  const r = await fetch(`${env.PAGARME_API_TESTE_LOCAL && modoTeste(env) ? env.PAGARME_API_TESTE_LOCAL : PAGARME_API}${caminho}`, {
+    method: metodo,
+    headers: { Authorization: `Basic ${btoa(`${chave}:`)}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error(JSON.stringify({ evento: 'erro na Pagar.me', status: r.status, caminho, mensagem: dados?.message, erros: dados?.errors }));
+    throw new Recusa(502, 'O pagamento não abriu agora. Tente de novo ou peça pelo WhatsApp.');
+  }
+  return dados;
+}
+
+const digitos = (v, max) => String(v ?? '').replace(/\D/g, '').slice(0, max);
+function cpfValido(d) {
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  for (const n of [9, 10]) {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i);
+    if (((soma * 10) % 11) % 10 !== Number(d[n])) return false;
+  }
+  return true;
+}
+function cnpjValido(d) {
+  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  for (const n of [12, 13]) {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(d[i]) * [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2].slice(13 - n)[i];
+    const resto = soma % 11;
+    if ((resto < 2 ? 0 : 11 - resto) !== Number(d[n])) return false;
+  }
+  return true;
+}
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+const cidadeIgual = (a, b) => semAcento(String(a || '')).toLowerCase().trim() === semAcento(String(b || '')).toLowerCase().trim();
+
+// Dados do cliente para o pagamento e a nota (equipe emite à mão). endereco só quando há entrega.
+function clienteDoPagamento(c, entrega) {
+  const k = c.cliente || {};
+  const nome = texto(k.nome, 80);
+  if (nome.split(/\s+/).filter(Boolean).length < 2) throw new Recusa(400, 'Digite o nome completo.');
+  const documento = digitos(k.documento, 14);
+  if (!(cpfValido(documento) || cnpjValido(documento))) throw new Recusa(400, 'Confira o CPF (ou CNPJ).');
+  const email = texto(k.email, 120).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Recusa(400, 'Confira o e-mail.');
+  const telefone = digitos(k.telefone, 11);
+  if (telefone.length < 10) throw new Recusa(400, 'Digite o WhatsApp com DDD.');
+  let endereco = null;
+  if (entrega.tipo === 'local' || entrega.tipo === 'envio') {
+    const e = k.endereco || {};
+    endereco = {
+      cep: digitos(e.cep, 8), rua: texto(e.rua, 120), numero: texto(e.numero, 20), complemento: texto(e.complemento, 60),
+      bairro: texto(e.bairro, 60), cidade: texto(e.cidade, 60), uf: texto(e.uf, 2).toUpperCase(),
+    };
+    if (endereco.cep.length !== 8 || !endereco.rua || !endereco.numero || !endereco.bairro || !endereco.cidade || !UFS.includes(endereco.uf)) {
+      throw new Recusa(400, 'Confira o endereço de entrega.');
+    }
+    if (entrega.tipo === 'local' && !(cidadeIgual(endereco.cidade, 'Erechim') && endereco.uf === 'RS')) {
+      throw new Recusa(400, 'A entrega agendada é só em Erechim. Para outra cidade, escolha "Enviar para outra cidade".');
+    }
+    if (entrega.tipo === 'envio' && cidadeIgual(endereco.cidade, 'Erechim') && endereco.uf === 'RS') {
+      throw new Recusa(400, 'Para Erechim, escolha a entrega em Erechim (sem frete).');
+    }
+  }
+  return { nome, documento, email, telefone, endereco };
+}
+
+function corpoPagarme(env, id, metodo, kit, v, qtdKits, frete, cl) {
+  const total = v.valor * qtdKits + frete;
+  const endereco = cl.endereco && {
+    line_1: `${cl.endereco.numero}, ${cl.endereco.rua}, ${cl.endereco.bairro}`.slice(0, 256),
+    line_2: cl.endereco.complemento || undefined,
+    zip_code: cl.endereco.cep, city: cl.endereco.cidade, state: cl.endereco.uf, country: 'BR',
+  };
+  const pagamento = metodo === 'pix'
+    ? { payment_method: 'pix', amount: total, pix: { expires_in: PIX_MINUTOS * 60 } }
+    : {
+      payment_method: 'checkout', amount: total,
+      checkout: {
+        expires_in: CHECKOUT_MINUTOS,
+        accepted_payment_methods: ['credit_card'],
+        success_url: `${env.LOJA_URL}/#pago/${id}`,
+        skip_checkout_success_page: true,
+        customer_editable: false,
+        billing_address_editable: !endereco,
+        ...(endereco ? { billing_address: endereco } : {}),
+        credit_card: { capture: true, statement_descriptor: 'BLOOMINGCLUB', installments: [{ number: 1, total }] },
+      },
+    };
+  return {
+    code: id,
+    closed: true,
+    customer: {
+      name: cl.nome, email: cl.email, document: cl.documento,
+      document_type: cl.documento.length === 14 ? 'CNPJ' : 'CPF', type: cl.documento.length === 14 ? 'company' : 'individual',
+      phones: { mobile_phone: { country_code: '55', area_code: cl.telefone.slice(0, 2), number: cl.telefone.slice(2) } },
+      ...(endereco ? { address: endereco } : {}),
+    },
+    items: [
+      { code: kit.id, description: `Kit ${kit.nome}`.slice(0, 256), amount: v.valor, quantity: qtdKits },
+      ...(frete ? [{ code: 'frete', description: 'Frete', amount: frete, quantity: 1 }] : []),
+    ],
+    payments: [pagamento],
+    metadata: { pedido: id, loja: 'kits' },
+  };
+}
+
+async function criarPagamento(request, env) {
+  await limitePedidos(request, env);
+  const c = await lerJson(request, 14_000);
+  const metodo = c.metodo === 'pix' ? 'pix' : c.metodo === 'cartao' ? 'cartao' : '';
+  if (!metodo) throw new Recusa(400, 'Escolha Pix ou cartão.');
+  const { kit, v, qtdKits, entrega, detalhe } = await montarPedido(request, env, c);
+  const frete = freteDaEntrega(entrega.tipo);
+  if (frete == null) throw new Recusa(400, 'Para combinar a entrega, peça pelo WhatsApp.');
+  if (entrega.tipo === 'local' && (!entrega.dia || !entrega.janela)) throw new Recusa(400, 'Escolha o dia e o horário da entrega.');
+  const cl = clienteDoPagamento(c, entrega);
+  const id = crypto.randomUUID();
+  const teste = modoTeste(env) || c.teste ? 1 : 0;
+  const det = { ...detalhe, cliente: { email: cl.email, documento: cl.documento, endereco: cl.endereco } };
+  const total = v.valor * qtdKits + frete;
+  // grava antes de cobrar: se a Pagar.me cobrar e algo falhar depois, o pedido já está no painel
+  await env.DB.prepare(
+    `INSERT INTO pedidos (id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, teste, pag_metodo, pag_situacao, frete)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?)`,
+  ).bind(id, agora(), cl.nome, cl.telefone, kit.id, kit.nome, v.mudou ? 1 : 0, JSON.stringify(det), qtdKits, v.valor, teste, metodo, frete).run();
+  let o;
+  try {
+    o = await pagarme(env, 'POST', '/orders', corpoPagarme(env, id, metodo, kit, v, qtdKits, frete, cl));
+  } catch (err) {
+    await env.DB.prepare(`UPDATE pedidos SET pag_situacao = 'falhou' WHERE id = ?`).bind(id).run();
+    throw err;
+  }
+  const situacao = situacaoPagarme(o.status);
+  await env.DB.prepare('UPDATE pedidos SET pag_pedido = ?, pag_situacao = ?, pago_em = ? WHERE id = ?')
+    .bind(String(o.id || ''), situacao, situacao === 'pago' ? agora() : null, id).run();
+  const resposta = { ok: true, id, situacao, valorKit: v.valor, frete, total, teste: !!teste };
+  if (situacao === 'falhou') return json({ ...resposta, erro: 'O pagamento não foi aceito. Tente de novo ou escolha outra forma.' }, 402, cors(request, env));
+  if (metodo === 'pix') {
+    const tr = o.charges?.[0]?.last_transaction || {};
+    if (!tr.qr_code) throw new Recusa(502, 'O Pix não abriu agora. Tente de novo ou peça pelo WhatsApp.');
+    resposta.pix = { codigo: tr.qr_code, imagem: tr.qr_code_url || '', expira: tr.expires_at || '' };
+  } else {
+    const url = o.checkouts?.[0]?.payment_url;
+    if (!url) throw new Recusa(502, 'O pagamento com cartão não abriu agora. Tente de novo ou pague com Pix.');
+    resposta.checkout = url;
+  }
+  return json(resposta, 201, cors(request, env));
+}
+
+const situacaoPagarme = st => (st === 'paid' ? 'pago' : st === 'canceled' ? 'cancelado' : st === 'failed' ? 'falhou' : 'aguardando');
+
+// Confere na API da Pagar.me e grava a situação. Só consulta de novo depois de alguns segundos (a loja pergunta em ciclo).
+async function conferirPagamento(env, p) {
+  if (!p.pag_pedido || p.pag_situacao === 'pago') return p.pag_situacao;
+  const o = await pagarme(env, 'GET', `/orders/${encodeURIComponent(p.pag_pedido)}`);
+  if (o.code && o.code !== p.id) throw new Error('pedido da Pagar.me de outro código');
+  const situacao = situacaoPagarme(o.status);
+  if (situacao !== p.pag_situacao) {
+    await env.DB.prepare('UPDATE pedidos SET pag_situacao = ?, pago_em = ? WHERE id = ?')
+      .bind(situacao, situacao === 'pago' ? agora() : null, p.id).run();
+    console.log(JSON.stringify({ evento: 'pagamento', pedido: p.id, situacao }));
+  }
+  return situacao;
+}
+
+async function situacaoDoPagamento(request, env, id) {
+  if (!(await dentroDoLimite(env, `pagamento:${await chaveIp(request)}`, 400, 3600))) throw new Recusa(429, 'Muitas consultas seguidas.');
+  const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao, pag_metodo, valor_kit, qtd_kits, frete, kit_id, kit_nome FROM pedidos WHERE id = ?').bind(id).first();
+  if (!p || !p.pag_metodo) throw new Recusa(404, 'Pedido não encontrado.');
+  const situacao = await conferirPagamento(env, p);
+  return json({ id, situacao, metodo: p.pag_metodo, kit: p.kit_id, kitNome: p.kit_nome, qtd: p.qtd_kits, total: p.valor_kit * p.qtd_kits + p.frete }, 200, cors(request, env));
+}
+
+// Webhook da Pagar.me (cadastrado pelo Adriano no painel dela). Não confia no corpo: só pega o id do pedido e confere na API.
+async function webhookPagarme(request, env) {
+  const c = await lerJson(request, 200_000).catch(() => ({}));
+  const tipo = String(c.type || '');
+  const ordem = tipo.startsWith('order.') ? c.data?.id : c.data?.order?.id;
+  if (typeof ordem === 'string' && /^or_[A-Za-z0-9]{6,40}$/.test(ordem)) {
+    const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao FROM pedidos WHERE pag_pedido = ?').bind(ordem).first();
+    if (p) await conferirPagamento(env, p);
+  }
+  return json({ ok: true });
 }
 
 // ---------------- Painel: aparelhos ----------------
@@ -356,7 +564,7 @@ async function dadosDoPainel(request, env, aparelho) {
       `SELECT k.id, k.nome, k.texto, k.selo, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
          FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
     env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
-    env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
+    env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste, pag_metodo, pag_situacao, frete, pago_em FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
     env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
     env.DB.prepare(`SELECT chave, valor FROM ajustes`),
     env.DB.prepare(`SELECT produto_id FROM oferta ORDER BY ordem`),
@@ -707,6 +915,10 @@ async function rotear(request, env, ctx) {
     const m = caminho.match(/^\/api\/foto\/([a-f0-9]{24})(?:\.(?:webp|jpg|png))?$/);
     if (m && (metodo === 'GET' || metodo === 'HEAD')) return foto(env, m[1]);
     if (caminho === '/api/pedidos' && metodo === 'POST') return criarPedido(request, env);
+    if (caminho === '/api/pagamentos' && metodo === 'POST') return criarPagamento(request, env);
+    const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})$/);
+    if (mp && metodo === 'GET') return situacaoDoPagamento(request, env, mp[1]);
+    if (caminho === '/api/pagarme/webhook' && metodo === 'POST') return webhookPagarme(request, env);
     throw new Recusa(404, 'Não encontrado.');
   }
   if (caminho.startsWith('/painel/api/')) return painel(request, env, ctx, caminho.slice('/painel/api/'.length), metodo);

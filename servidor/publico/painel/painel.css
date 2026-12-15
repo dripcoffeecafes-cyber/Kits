@@ -122,6 +122,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .selo-ok { background: var(--verde-claro); color: var(--verde); }
 .selo-falta { background: var(--mel-claro); color: var(--mel); }
 .selo-novo { background: var(--vermelho-claro); color: var(--vermelho); }
+.selo-pago { background: #E3F1E6; color: #2E6B3C; }
 .kit-ordem { display: flex; flex-direction: column; border-left: 1px solid var(--line-suave); }
 .kit-ordem button { flex: 1; width: 44px; border: 0; background: none; display: grid; place-items: center; color: var(--ink-2); }
 .kit-ordem button:first-child { border-bottom: 1px solid var(--line-suave); }

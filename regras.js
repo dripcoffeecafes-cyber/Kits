@@ -2,8 +2,8 @@
 // para o valor mostrado ao cliente e o valor gravado no pedido nunca saírem diferentes.
 // Todos os valores em centavos (números inteiros).
 //
-// Como funciona (Adriano, 13/12/2026): o preço do kit é a soma do preço avulso dos itens (qtd × preço)
-// mais o adicional de serviço do kit, que o cliente não vê separado (precoDoKit).
+// Como funciona (Adriano, 15/12/2026): o preço do kit é a soma do preço avulso dos itens (qtd × preço), com a montagem
+// embutida no preço avulso; o adicional do kit fica em zero no painel (o campo segue na conta, para não quebrar nada).
 // O cliente pode mudar o kit só no que o cadastro permite:
 //   - retirar um item marcado como "o cliente pode retirar": desconta o preço avulso do produto;
 //   - incluir um opcional do kit: soma o preço avulso do produto.
@@ -108,6 +108,11 @@ export const MOAGENS = [
 ];
 export const MOAGEM_PADRAO = 'Moagem Média (Coado, Filtro)';
 export const moagemValida = m => MOAGENS.some(x => x.nome === m);
+
+// Frete (Adriano, 15/12/2026): Erechim e retirada sem frete; outra cidade, R$ 30 fixos por pedido.
+// "combinar" não tem valor fechado: só fecha pelo WhatsApp. null = sem valor fechado.
+export const FRETE = { local: 0, retirar: 0, envio: 3000 };
+export const freteDaEntrega = tipo => (Object.prototype.hasOwnProperty.call(FRETE, tipo) ? FRETE[tipo] : null);
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const dinheiro = centavos => brl.format((Number(centavos) || 0) / 100);

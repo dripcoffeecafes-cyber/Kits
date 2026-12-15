@@ -547,3 +547,20 @@ body[data-etapa="enviado"] .barra { display: none; }
 .oferta-valores { margin: 0 0 12px; }
 #folhaOferta h2 { margin-bottom: 4px; }
 .oferta-sub { margin: 0 48px 14px 0; color: var(--tinta-2); font-size: 14.5px; line-height: 1.4; }
+
+/* Pagar no site (Pagar.me, 15/12/2026) */
+#formSite { display: grid; gap: 12px; }
+.endereco { border: 0; padding: 0; margin: 4px 0 0; display: grid; gap: 12px; min-width: 0; }
+.endereco[hidden] { display: none; }
+.endereco legend { padding: 0; margin-bottom: 8px; }
+.metodos { display: grid; gap: 10px; }
+#pagar { margin-top: 4px; }
+.cartao-pix { display: grid; justify-items: center; }
+.pix-qr { width: 220px; height: 220px; border: 1px solid var(--linha); border-radius: var(--r-p); background: #fff; padding: 8px; margin: 4px auto 8px; }
+.pix-qr:not([src]), .pix-qr[src=""] { display: none; }
+.pix-valor { font-family: 'Raleway', sans-serif; font-weight: 700; font-size: 22px; color: var(--tinta) !important; margin: 4px 0 12px !important; }
+.pix-codigo { width: 100%; font: 12.5px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border: 1px solid var(--linha); border-radius: var(--r-p); resize: none; color: var(--tinta-2); margin-bottom: 12px; word-break: break-all; }
+.pix-espera { margin: 14px 0 6px !important; }
+.pix-espera::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--acento); margin-right: 8px; vertical-align: middle; animation: piscar 1.2s ease-in-out infinite; }
+@keyframes piscar { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pix-espera::before { animation: none; } }
