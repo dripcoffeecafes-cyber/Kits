@@ -11,7 +11,7 @@ export const LOJA = {
 
   // Pagar no site, sem cadastro (Mercado Pago: Pix na loja, cartão no Checkout Pro; fase 2 de app/03, Adriano 15/12).
   // Desligado = a loja fecha só pelo WhatsApp. O modo (teste ou produção) é o PAGAMENTO_MODO do servidor.
-  compraNoSite: false,
+  compraNoSite: true,
 
   // WhatsApp da equipe. Mudou o número: mudar também em grupo/00 e na base do atendente.
   whatsapp: '5554997081666',
