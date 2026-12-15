@@ -498,6 +498,29 @@ async function conferenciaAgendada(env, ctx) {
   }
 }
 
+// Temporário (Adriano, 15/12/2026): uma consulta, só leitura, na Betalabs com o token guardado, para saber se ele é aceito.
+async function testeBetalabs(env) {
+  if (Date.now() > Date.parse('2026-12-16T03:00:00Z')) throw new Recusa(404, 'Não encontrado.');
+  if (!(await dentroDoLimite(env, 'teste:betalabs', 6, 3600))) throw new Recusa(429, 'Muitos testes seguidos.');
+  const bruto = String(env.BETALABS_TOKEN || '');
+  const token = bruto.trim().replace(/^bearer\s+/i, '');
+  const forma = { tamanho: token.length, espacoNasPontas: bruto !== bruto.trim(), comBearer: /^\s*bearer\s/i.test(bruto), quebraOuEspacoNoMeio: /\s/.test(token),
+    partesJwt: token.split('.').length, soCaracteresDeToken: /^[A-Za-z0-9._\-]+$/.test(token) };
+  let http = 0, msg = '';
+  if (token) {
+    try {
+      const r = await fetch(`https://${String(env.BETALABS_LOJA).replace(/[^a-z0-9-]/gi, '')}.api.betalabs.net/api/clients?_limit=1`,
+        { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(12_000) });
+      http = r.status; const d = await r.json().catch(() => ({}));
+      msg = r.ok ? `lista com ${Array.isArray(d.data) ? d.data.length : '?'} cliente(s)` : String(d.message || d.error || '').slice(0, 120);
+    } catch (err) { msg = `sem resposta (${String(err.message || err).slice(0, 80)})`; }
+  }
+  const res = { evento: 'teste da Betalabs', loja: env.BETALABS_LOJA, http, msg, forma };
+  console.log(JSON.stringify(res));
+  return new Response(`Teste da Betalabs (consulta, só leitura). HTTP ${http}. ${msg}. Token: tamanho ${forma.tamanho}, espaço nas pontas: ${forma.espacoNasPontas}, com a palavra Bearer: ${forma.comBearer}, espaço ou quebra no meio: ${forma.quebraOuEspacoNoMeio}, partes separadas por ponto: ${forma.partesJwt}, só caracteres de token: ${forma.soCaracteresDeToken}.`,
+    { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+}
+
 // ---------------- Cliente na Betalabs, para a nota (Adriano, 15/12/2026) ----------------
 // Pedido pago no site: o cliente (com endereço e telefone) é criado na Betalabs, onde a equipe emite a nota.
 // Só isso: nada mais é criado nem mudado na Betalabs. API: https://api.betalabs.net/docs (v0.1.0).
@@ -1112,6 +1135,7 @@ async function rotear(request, env, ctx) {
     const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})(\/cancelar)?$/);
     if (mp && !mp[2] && metodo === 'GET') return situacaoDoPagamento(request, env, ctx, mp[1]);
     if (mp && mp[2] && metodo === 'POST') return cancelarPagamento(request, env, ctx, mp[1]);
+    if (caminho === '/api/betalabs/teste' && metodo === 'GET') return testeBetalabs(env);   // temporário
     if (caminho === '/api/mercadopago/webhook' && metodo === 'POST') return webhookMercadoPago(request, env, ctx);
     throw new Recusa(404, 'Não encontrado.');
   }
