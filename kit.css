@@ -218,12 +218,25 @@ section[id] { scroll-margin-top: 120px; }
 .barra-whats { width: 50px; padding: 0; flex: none; }
 
 /* Rodapé */
+/* Rodapé no modelo do clube (Adriano, 15/12/2026), sem o selo Let's Encrypt e sem a Betalabs, com as formas de pagamento */
 .rodape { padding: 12px 16px calc(92px + var(--seguro-baixo)); }
-.rodape-caixa { max-width: var(--largura); margin: 0 auto; background: var(--cinza); border-radius: var(--r); padding: 26px 22px; display: grid; gap: 20px; }
-.rodape-logo { width: 88px; height: auto; }
-.rodape-col h3 { font: 700 14px var(--forte); margin-bottom: 6px; }
-.rodape-col p { margin: 2px 0 0; font-size: 14px; color: var(--tinta-2); }
-.rodape-col a { text-decoration: none; color: var(--tinta); }
+.rodape-caixa { max-width: var(--largura); margin: 0 auto; background: #1D1D1B; color: #fff; border-radius: var(--r); padding: 28px 22px; display: grid; gap: 20px; }
+.rodape-caixa a { color: #fff; }
+.r-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+.rodape-logo { height: 40px; width: auto; }
+.r-site { margin: 0; font-size: 14px; }
+.r-contato p { margin: 0 0 4px; font-size: 14px; line-height: 1.5; color: rgba(255,255,255,.75); }
+.r-links { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.14); }
+.r-links a { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); font-size: 13px; text-decoration: none; transition: background .2s, color .2s; }
+.r-links a::after { content: '›'; font-size: 15px; line-height: 1; opacity: .7; }
+.r-links a:hover { background: #fff; color: #1D1D1B; box-shadow: none; }
+.r-pagto h2 { margin: 0 0 10px; font: 700 11px/1.3 var(--forte); letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.6); }
+.r-bandeiras { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: #fff; }
+.r-bandeiras img { height: 24px; width: auto; display: block; }
+.r-bandeiras .r-pix { height: 22px; margin-right: 2px; }
+.r-mp { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; color: rgba(255,255,255,.75); }
+.r-mp img { width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: #fff; box-sizing: content-box; }
+.r-legal { margin: 0; font-size: 11.5px; line-height: 1.5; color: rgba(255,255,255,.55); }
 
 /* ---------- Montar ---------- */
 .montar { max-width: var(--largura); margin: 0 auto; padding: 0 16px; }
@@ -363,6 +376,16 @@ section[id] { scroll-margin-top: 120px; }
 .caminho { background: #fff; border: 1px solid var(--linha); border-radius: var(--r); padding: 18px 16px; }
 .caminho .nota { margin: -4px 0 14px; }
 /* Formas de fechar (Adriano, 15/12/2026): Pix, cartão ou WhatsApp; os campos abrem embaixo da opção tocada */
+.forma-icone { width: 26px; height: 26px; flex: none; align-self: center; }
+.forma-icone-cartao { color: var(--tinta); }
+.forma-icone-whats { color: var(--whats); }
+.forma .opcao-corpo { flex: 1; min-width: 0; }
+.forma-mp { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--linha); }
+.forma-mp img { width: 20px; height: 20px; }
+.bandeiras-mini { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.bandeiras-mini img { height: 18px; width: auto; display: block; }
+.selo-mp { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 10px 0 0; font-size: 13px; color: var(--tinta-2); }
+.selo-mp img { width: 20px; height: 20px; }
 .formas { display: grid; gap: 10px; }
 .forma { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 15px 16px; text-align: left;
   font: inherit; color: inherit; background: #fff; border: 1.5px solid var(--linha); border-radius: var(--r-p); cursor: pointer; transition: border-color .2s, background .2s; }
@@ -466,7 +489,7 @@ body[data-etapa="enviado"] .barra { display: none; }
   .insta-fileira { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0; }
   .barra-vitrine { display: none !important; }
   .rodape { padding: 12px 24px 32px; }
-  .rodape-caixa { grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 40px; padding: 32px 40px; align-items: start; }
+  .rodape-caixa { padding: 34px 40px 30px; gap: 22px; }
 
   body[data-modo="montar"] { padding-bottom: 0; }
   .logo-montar { display: block; width: 140px; }

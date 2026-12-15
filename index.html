@@ -294,9 +294,9 @@
         <div class="fechar-caminhos">
           <h2 class="bloco-titulo" id="rotFormas">Como você quer pagar?</h2>
           <div id="formas" class="formas">
-            <button type="button" class="forma" data-forma="pix" aria-expanded="false" aria-controls="caminhoSite"><span class="opcao-corpo"><b>Pix</b><small>QR code aqui na loja. Confirma na hora.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
-            <button type="button" class="forma" data-forma="cartao" aria-expanded="false" aria-controls="caminhoSite"><span class="opcao-corpo"><b>Cartão de crédito</b><small>Na página segura do Mercado Pago, à vista.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
-            <button type="button" class="forma" data-forma="whats" aria-expanded="false" aria-controls="formWhats"><span class="opcao-corpo"><b>WhatsApp</b><small>A equipe confirma a entrega e o pagamento por lá.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
+            <button type="button" class="forma" data-forma="pix" aria-expanded="false" aria-controls="caminhoSite"><img class="forma-icone" src="img/pagamento/pix.svg" alt="" width="26" height="26"><span class="opcao-corpo"><b>Pix</b><small>QR code aqui na loja. Confirma na hora.</small></span><span class="forma-mp"><img src="img/pagamento/mercadopago.svg" alt="Mercado Pago" width="24" height="24"></span><span class="forma-seta" aria-hidden="true"></span></button>
+            <button type="button" class="forma" data-forma="cartao" aria-expanded="false" aria-controls="caminhoSite"><svg class="forma-icone forma-icone-cartao" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 9.5h19" stroke="currentColor" stroke-width="2.2"/><path d="M6 15h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="opcao-corpo"><b>Cartão</b><small>Na página segura do Mercado Pago, em 1 vez.</small><span class="bandeiras-mini" aria-label="Visa, Mastercard, Elo, American Express e Hipercard"><img src="img/pagamento/visa.svg" alt="" width="30" height="19"><img src="img/pagamento/mastercard.svg" alt="" width="30" height="19"><img src="img/pagamento/elo.svg" alt="" width="30" height="19"><img src="img/pagamento/amex.svg" alt="" width="30" height="19"><img src="img/pagamento/hipercard.svg" alt="" width="30" height="19"></span></span><span class="forma-mp"><img src="img/pagamento/mercadopago.svg" alt="Mercado Pago" width="24" height="24"></span><span class="forma-seta" aria-hidden="true"></span></button>
+            <button type="button" class="forma" data-forma="whats" aria-expanded="false" aria-controls="formWhats"><svg class="forma-icone forma-icone-whats" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 0 0 5.69 1.45c6.55 0 11.89-5.34 11.89-11.89A11.82 11.82 0 0 0 12.05 0Zm6.98 16.9c-.29.82-1.7 1.57-2.37 1.62-.6.05-1.19.27-4.03-.84-3.4-1.34-5.57-4.83-5.74-5.06-.17-.22-1.37-1.83-1.37-3.49 0-1.66.87-2.48 1.18-2.82.3-.33.67-.42.89-.42h.64c.2 0 .48-.08.75.57.29.69.97 2.37 1.05 2.54.09.17.14.37.03.6-.11.22-.17.36-.33.56-.17.2-.35.44-.5.59-.17.17-.34.35-.15.68.2.33.87 1.43 1.86 2.32 1.28 1.14 2.36 1.5 2.69 1.66.33.17.53.14.72-.08.2-.22.84-.98 1.06-1.31.22-.33.44-.28.75-.17.3.11 1.95.92 2.28 1.09.33.17.55.25.64.39.08.14.08.82-.2 1.63Z"/></svg><span class="opcao-corpo"><b>WhatsApp</b><small>A equipe confirma a entrega e o pagamento por lá.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
           </div>
           <div id="caminhoSite" class="caminho painel-forma" hidden>
             <form id="formSite" novalidate>
@@ -332,6 +332,7 @@
               </fieldset>
               <p id="erroSite" class="erro" role="alert"></p>
               <button id="pagar" class="pilula pilula-acento pilula-grande pilula-bloco" type="submit">Pagar</button>
+              <p class="selo-mp"><img src="img/pagamento/mercadopago.svg" alt="" width="20" height="20"> Pagamento seguro pelo Mercado Pago</p>
               <p class="nota privacidade">Seus dados são usados só para o pagamento, a entrega e a nota fiscal. <a href="https://www.bloomingclub.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de privacidade</a></p>
             </form>
           </div>
@@ -464,22 +465,35 @@
 
   <footer class="rodape">
     <div class="rodape-caixa">
-      <img class="rodape-logo" src="./marca/logo-blooming-club.svg" alt="Blooming Club" width="96" height="64" loading="lazy">
-      <div class="rodape-col">
-        <h3>Central de atendimento</h3>
-        <p><a data-whats="simples" data-whats-numero target="_blank" rel="noopener">WhatsApp (54) 99708-1666</a></p>
-        <p>Segunda a sexta, das 9h às 12h e das 13h às 17h</p>
+      <div class="r-topo">
+        <img class="rodape-logo" src="./marca/logo-blooming-horizontal-branco.png" alt="Blooming Club Cafés Especiais" width="200" height="52" loading="lazy">
+        <p class="r-site"><a href="https://www.bloomingclub.com.br" target="_blank" rel="noopener">Conheça o Clube Blooming</a></p>
       </div>
-      <div class="rodape-col">
-        <h3>Blooming Club</h3>
-        <p><a href="https://www.bloomingclub.com.br" target="_blank" rel="noopener">bloomingclub.com.br</a></p>
-        <p><a href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">@bloomingclubcafes</a></p>
+      <div class="r-contato">
+        <p><a data-whats="simples" data-whats-numero target="_blank" rel="noopener">WhatsApp (54) 99708-1666</a> · segunda a sexta, das 9h às 12h e das 13h às 17h</p>
+        <p><a href="https://www.instagram.com/bloomingclubcafes" target="_blank" rel="noopener">@bloomingclubcafes</a> · <a href="mailto:cafes@bloomingclub.com.br">cafes@bloomingclub.com.br</a> · Drip Coffee Label: <a href="https://driplabel.bloomingclub.com.br" target="_blank" rel="noopener">driplabel.bloomingclub.com.br</a></p>
       </div>
-      <div class="rodape-col">
-        <h3>Drip Coffee Label</h3>
-        <p><a href="https://driplabel.bloomingclub.com.br" target="_blank" rel="noopener">driplabel.bloomingclub.com.br</a></p>
-        <p><a href="https://www.instagram.com/driplabel.cafes" target="_blank" rel="noopener">@driplabel.cafes</a></p>
+      <nav class="r-links" aria-label="Institucional">
+        <a href="https://www.bloomingclub.com.br/sobre-nos" target="_blank" rel="noopener">Sobre Nós</a>
+        <a href="https://www.bloomingclub.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade e Proteção de Dados</a>
+        <a href="https://www.bloomingclub.com.br/politica-de-troca-e-devolucao" target="_blank" rel="noopener">Política de Troca e Devolução</a>
+        <a href="https://www.bloomingclub.com.br/termos-e-condicoes-gerais" target="_blank" rel="noopener">Termos e Condições Gerais</a>
+        <a href="https://www.bloomingclub.com.br/contato" target="_blank" rel="noopener">Contato</a>
+      </nav>
+      <div class="r-pagto">
+        <h2>Formas de pagamento</h2>
+        <div class="r-bandeiras">
+          <img src="img/pagamento/pix.svg" alt="Pix" width="22" height="22" class="r-pix" loading="lazy">
+          <img src="img/pagamento/visa.svg" alt="Visa" width="38" height="24" loading="lazy">
+          <img src="img/pagamento/mastercard.svg" alt="Mastercard" width="38" height="24" loading="lazy">
+          <img src="img/pagamento/elo.svg" alt="Elo" width="38" height="24" loading="lazy">
+          <img src="img/pagamento/amex.svg" alt="American Express" width="38" height="24" loading="lazy">
+          <img src="img/pagamento/hipercard.svg" alt="Hipercard" width="38" height="24" loading="lazy">
+          <img src="img/pagamento/diners.svg" alt="Diners Club" width="38" height="24" loading="lazy">
+        </div>
+        <p class="r-mp"><img src="img/pagamento/mercadopago.svg" alt="" width="22" height="22" loading="lazy"> Pagamentos processados pelo Mercado Pago, em 1 vez</p>
       </div>
+      <p class="r-legal">Blooming Club Cafés Especiais Ltda · CNPJ 62.660.408/0001-47 · Erechim/RS · cafes@bloomingclub.com.br<br>2026. Todos os direitos reservados.</p>
     </div>
   </footer>
 
