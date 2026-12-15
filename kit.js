@@ -465,6 +465,7 @@ function mostrarPasso(passo, { rolar = true } = {}) {
   if (rolar) window.scrollTo(0, 0);
 }
 let rolagemVitrine = 0;
+const kitsVistos = new Set();
 // forcar = redesenha mesmo se o kit e o passo já estão na tela (chegou catálogo novo)
 function abrirKit(id, passo, { forcar = false } = {}) {
   const mesmo = s.modo === 'kit' && s.kitId === id;
@@ -480,6 +481,10 @@ function abrirKit(id, passo, { forcar = false } = {}) {
     voltarVitrine();
     aviso('Este kit não está mais na loja. Veja os kits de agora.');
     return;
+  }
+  if (!kitsVistos.has(id)) {   // Pixel e GA4: uma vez por kit em cada visita (medicao.js)
+    kitsVistos.add(id);
+    window.medir?.('kit', { id, nome: kit.nome, valor: valorDoKit(kit, s.escolha).valor, qtd: 1 });
   }
   if (s.kitId !== id) {   // outro kit: começa a escolha do zero (o cartão já escrito fica; como receber começa fechado)
     s.kitId = id; s.escolha = { itens: {}, extras: {} }; s.moagens = {}; s.qtdKits = 1;
@@ -828,6 +833,7 @@ form.addEventListener('submit', async e => {
   // valor conferido pelo servidor; sem resposta, vale o da tela (o mesmo cálculo)
   const valor = r.status === 201 && Number.isFinite(r.valorKit) ? r.valorKit : t.valor;
   const link = linkWhats(mensagemWhats(nome, obs, t, valor));
+  window.medir?.('pedido', { id: t.kit.id, nome: t.kit.nome, valor: valor * t.n, qtd: t.n });
   try { localStorage.removeItem(LS_RASCUNHO); } catch { /* sem armazenamento */ }
   $('#abrirWhats').href = link;
   $$('.passo').forEach(el => { el.hidden = true; });
