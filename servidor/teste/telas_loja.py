@@ -128,6 +128,7 @@ with sync_playwright() as p:
     # recarregar no passo 3 mantém o rascunho
     pg.reload(); expect(pg.locator('#t3')).to_be_visible(); expect(pg.locator('#totais .valor-geral strong')).to_have_text('R$ 767,00')
     # envia
+    if pg.locator('#formas').is_visible(): pg.click('.forma[data-forma=whats]')   # com o pagamento no site ligado, o WhatsApp é uma das opções
     pg.click('#enviar'); expect(pg.locator('#erroForm')).to_have_text('Digite o seu nome.')
     pg.fill('#formWhats input[name=nome]', 'Maria Souza'); pg.fill('#formWhats input[name=contato]', '54999991234')
     assert pg.input_value('#formWhats input[name=contato]') == '(54) 99999-1234'

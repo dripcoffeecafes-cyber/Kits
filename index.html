@@ -292,10 +292,15 @@
         <div id="totais" class="totais"></div>
 
         <div class="fechar-caminhos">
-          <div id="caminhoSite" class="caminho" hidden>
-            <h2 class="bloco-titulo">Pagar no site</h2>
-            <p class="nota">Sem cadastro. Pix aqui mesmo ou cartão no ambiente seguro do Mercado Pago.</p>
+          <h2 class="bloco-titulo" id="rotFormas">Como você quer pagar?</h2>
+          <div id="formas" class="formas">
+            <button type="button" class="forma" data-forma="pix" aria-expanded="false" aria-controls="caminhoSite"><span class="opcao-corpo"><b>Pix</b><small>QR code aqui na loja. Confirma na hora.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
+            <button type="button" class="forma" data-forma="cartao" aria-expanded="false" aria-controls="caminhoSite"><span class="opcao-corpo"><b>Cartão de crédito</b><small>Na página segura do Mercado Pago, à vista.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
+            <button type="button" class="forma" data-forma="whats" aria-expanded="false" aria-controls="formWhats"><span class="opcao-corpo"><b>WhatsApp</b><small>A equipe confirma a entrega e o pagamento por lá.</small></span><span class="forma-seta" aria-hidden="true"></span></button>
+          </div>
+          <div id="caminhoSite" class="caminho painel-forma" hidden>
             <form id="formSite" novalidate>
+              <input type="hidden" name="metodo" value="">
               <div class="duas">
                 <label class="campo">Nome completo <input name="nome" autocomplete="name" maxlength="80"></label>
                 <label class="campo">CPF <span class="opcional">(ou CNPJ, para a nota)</span><input name="documento" inputmode="numeric" maxlength="18"></label>
@@ -325,20 +330,14 @@
                   <label class="campo">Estado (UF) <input name="uf" autocomplete="address-level1" maxlength="2" placeholder="RS"></label>
                 </div>
               </fieldset>
-              <p class="campo-rotulo" id="rotMetodo">Como pagar</p>
-              <div class="metodos" role="radiogroup" aria-labelledby="rotMetodo">
-                <label class="opcao"><input type="radio" name="metodo" value="pix"><span class="opcao-corpo"><b>Pix</b><small>QR code aqui na loja. Confirma na hora.</small></span></label>
-                <label class="opcao"><input type="radio" name="metodo" value="cartao"><span class="opcao-corpo"><b>Cartão de crédito</b><small>Na página segura do Mercado Pago, à vista.</small></span></label>
-              </div>
               <p id="erroSite" class="erro" role="alert"></p>
               <button id="pagar" class="pilula pilula-acento pilula-grande pilula-bloco" type="submit">Pagar</button>
               <p class="nota privacidade">Seus dados são usados só para o pagamento, a entrega e a nota fiscal. <a href="https://www.bloomingclub.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de privacidade</a></p>
             </form>
-            <p class="ou"><span>ou</span></p>
           </div>
-          <form id="formWhats" class="caminho" novalidate>
-            <h2 class="bloco-titulo">Pedir pelo WhatsApp</h2>
-            <p class="nota">A equipe recebe o kit, confirma a entrega e fecha com você por lá.</p>
+          <form id="formWhats" class="caminho painel-forma" novalidate>
+            <h2 class="bloco-titulo so-sozinho">Pedir pelo WhatsApp</h2>
+            <p class="nota so-sozinho">A equipe recebe o kit, confirma a entrega e fecha com você por lá.</p>
             <div class="duas">
               <label class="campo">Seu nome <input name="nome" autocomplete="name" maxlength="80" required></label>
               <label class="campo">Seu WhatsApp <input name="contato" type="tel" inputmode="tel" autocomplete="tel" placeholder="(54) 99999-9999" maxlength="20" required></label>

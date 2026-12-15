@@ -1,7 +1,7 @@
 // Loja de kits de presente: vitrine + página do kit.
 // O cliente escolhe um kit pronto (foto e preço definidos no Painel dos kits), pode retirar ou incluir só o que
 // o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp
-// ou paga no site, sem cadastro (Pix na loja; cartão no Checkout Pro do Mercado Pago), quando LOJA.compraNoSite está ligado.
+// ou paga no site (Pix na loja; cartão no Checkout Pro do Mercado Pago), quando LOJA.compraNoSite está ligado.
 // O catálogo vem do servidor dos kits (loja.js > api). A regra de preço é a de regras.js, a mesma do servidor.
 import { LOJA } from './loja.js';
 import { LUGARES, LUGAR } from './fotos-site.js';
@@ -19,7 +19,7 @@ const NOMES_PASSOS = ['Kit', 'Presente', 'Fechar'];
 const computador = () => matchMedia('(min-width: 1024px)').matches;
 // Em teste no próprio computador dá para apontar a loja para outro servidor (localStorage kits_api)
 // Pagar no site: ligado em loja.js. No computador de teste, ou na prévia (localStorage kits_previa_pagamento = '1'), liga só
-// neste navegador, para conferir antes de ligar para todos; o servidor está em modo teste até o PAGAMENTO_MODO mudar.
+// neste navegador, para conferir antes de ligar para todos (o modo, teste ou produção, é o PAGAMENTO_MODO do servidor).
 // O link da prévia (?previa=pagamento) liga neste aparelho; ?previa=fim desliga.
 const COMPRA_NO_SITE = (() => {
   if (LOJA.compraNoSite) return true;
@@ -752,7 +752,7 @@ qtdInput.addEventListener('input', () => { qtdInput.value = qtdInput.value.repla
 qtdInput.addEventListener('blur', () => { s.qtdKits = lerQtd(); qtdInput.value = String(s.qtdKits); renderTotais(); guardarRascunho(); });
 
 // ---------------- Fechar: pagar no site (Mercado Pago, Adriano 15/12/2026) ----------------
-// Sem cadastro. O servidor refaz o valor, grava o pedido e abre o pagamento no Mercado Pago. Pix: o QR code aparece aqui.
+// O servidor refaz o valor, grava o pedido e abre o pagamento no Mercado Pago. Pix: o QR code aparece aqui.
 // Cartão: só no Checkout Pro do Mercado Pago; o número do cartão nunca é digitado nesta página. No celular, o cliente vai
 // para a página do Mercado Pago e volta (o jeito da documentação deles); no computador, ela abre numa janela por cima da
 // loja e, se o navegador bloquear a janela, vai e volta também. A volta chega em ?pago=<pedido>.
@@ -768,10 +768,40 @@ function mostrarTela(sel) {
   $('#barra').hidden = true;
   window.scrollTo({ top: 0 });
 }
-// O pagamento no site aparece só quando a entrega tem valor fechado (regras.js > freteDaEntrega)
+// Formas de fechar (Adriano, 15/12/2026): só as opções Pix, cartão e WhatsApp; os campos abrem logo embaixo da opção
+// tocada e fecham ao tocar nela de novo. Uma aberta por vez; Pix e cartão usam o mesmo formulário (o que foi digitado fica).
+// O pagamento no site aparece só quando a entrega tem valor fechado (regras.js > freteDaEntrega); senão, só o WhatsApp.
+function abrirForma(forma) {
+  const formas = $('#formas'), site = $('#caminhoSite'), whats = $('#formWhats');
+  formas.dataset.aberta = forma;
+  $$('.forma', formas).forEach(b => { const aberta = b.dataset.forma === forma; b.classList.toggle('aberta', aberta); b.setAttribute('aria-expanded', String(aberta)); });
+  site.hidden = forma !== 'pix' && forma !== 'cartao';
+  whats.hidden = forma !== 'whats';
+  if (!site.hidden) {
+    formas.querySelector(`[data-forma="${forma}"]`).after(site);
+    formSite.metodo.value = forma;
+    $('#pagar').textContent = textoPagar();
+    $('#erroSite').textContent = '';
+  }
+  if (!whats.hidden) formas.querySelector('[data-forma="whats"]').after(whats);
+}
+const textoPagar = () => (formSite.metodo.value === 'cartao' ? 'Pagar com cartão' : 'Gerar o Pix');
+$('#formas').addEventListener('click', e => {
+  const b = e.target.closest('.forma');
+  if (b) abrirForma(b.dataset.forma === $('#formas').dataset.aberta ? '' : b.dataset.forma);
+});
 function atualizarSite() {
   const pode = COMPRA_NO_SITE && freteDaEntrega(s.entrega.tipo) != null;
-  $('#caminhoSite').hidden = !pode;
+  const formas = $('#formas');
+  $('#rotFormas').hidden = !pode;
+  formas.hidden = !pode;
+  $$('.so-sozinho').forEach(el => { el.hidden = pode; });
+  if (!pode) {   // só o WhatsApp: o formulário dele já aparece aberto
+    formas.dataset.aberta = '';
+    $('#caminhoSite').hidden = true;
+    formas.after($('#formWhats'));
+    $('#formWhats').hidden = false;
+  } else if (!formas.dataset.aberta) abrirForma('');
   // O endereço vai sempre: é o da entrega e o da nota fiscal (na retirada, só o da nota)
   $('#enderecoSite').hidden = false;
   $('#tituloEndereco').textContent = s.entrega.tipo === 'retirar' ? 'Endereço para a nota fiscal' : 'Endereço de entrega';
@@ -851,7 +881,7 @@ formSite.addEventListener('submit', async e => {
   if (cliente.telefone.replace(/\D/g, '').length < 10) return falta(f.telefone, 'Digite o WhatsApp com DDD.');
   if (endereco) for (const c of ['cep', 'rua', 'numero', 'bairro', 'cidade', 'uf']) if (!endereco[c]) return falta(f[c], 'Complete o endereço.');
   const metodo = f.metodo.value;
-  if (!metodo) return falta(f.querySelector('[name="metodo"]'), 'Escolha Pix ou cartão.');
+  if (!metodo) return falta($('#formas .forma'), 'Escolha Pix ou cartão.');
 
   // No computador, a janela do cartão abre já no toque: depois da resposta do servidor o navegador a bloquearia
   janelaPag = null;
@@ -871,7 +901,7 @@ formSite.addEventListener('submit', async e => {
       body: JSON.stringify({ ...corpoDoPedido(t), metodo, cliente }), signal: controle.signal });
     r = { status: resp.status, ...(await resp.json().catch(() => ({}))) };
   } catch { r = { status: 0 }; } finally { clearTimeout(timer); }
-  s.enviando = false; botao.disabled = false; botao.textContent = 'Pagar';
+  s.enviando = false; botao.disabled = false; botao.textContent = textoPagar();
   if (r.status !== 201) {
     try { janelaPag?.close(); } catch { /* já fechada */ }
     janelaPag = null;

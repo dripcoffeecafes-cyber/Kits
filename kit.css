@@ -362,9 +362,15 @@ section[id] { scroll-margin-top: 120px; }
 .fechar-caminhos { margin-top: 16px; display: grid; }
 .caminho { background: #fff; border: 1px solid var(--linha); border-radius: var(--r); padding: 18px 16px; }
 .caminho .nota { margin: -4px 0 14px; }
-.ou { display: flex; justify-content: center; margin: 14px 0 -32px; position: relative; z-index: 1; color: var(--tinta-2); font-size: 13px; }
-.ou span { background: #FBFAF9; padding: 2px 12px; border: 1px solid var(--linha); border-radius: 999px; }
-#caminhoSite:not([hidden]) + #formWhats { margin-top: 20px; }
+/* Formas de fechar (Adriano, 15/12/2026): Pix, cartão ou WhatsApp; os campos abrem embaixo da opção tocada */
+.formas { display: grid; gap: 10px; }
+.forma { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 15px 16px; text-align: left;
+  font: inherit; color: inherit; background: #fff; border: 1.5px solid var(--linha); border-radius: var(--r-p); cursor: pointer; transition: border-color .2s, background .2s; }
+.forma b { font-size: 16.5px; }
+.forma.aberta { border-color: var(--acento); background: var(--acento-claro); }
+.forma-seta { width: 9px; height: 9px; margin: 0 4px 4px 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: .55; transition: transform .2s; flex: none; }
+.forma.aberta .forma-seta { transform: rotate(-135deg); margin-bottom: -4px; }
+.formas > .painel-forma { margin-bottom: 4px; }
 .erro { color: var(--vermelho); font-size: 14.5px; margin: 0 0 10px; }
 .erro:empty { display: none; }
 
@@ -553,7 +559,6 @@ body[data-etapa="enviado"] .barra { display: none; }
 .endereco { border: 0; padding: 0; margin: 4px 0 0; display: grid; gap: 12px; min-width: 0; }
 .endereco[hidden] { display: none; }
 .endereco legend { padding: 0; margin-bottom: 8px; }
-.metodos { display: grid; gap: 10px; }
 #pagar { margin-top: 4px; }
 .cartao-pix { display: grid; justify-items: center; }
 .pix-qr { width: 220px; height: 220px; border: 1px solid var(--linha); border-radius: var(--r-p); background: #fff; padding: 8px; margin: 4px auto 8px; }
