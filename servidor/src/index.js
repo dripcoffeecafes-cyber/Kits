@@ -387,6 +387,10 @@ async function criarPagamento(request, env) {
     throw err;
   }
   const situacao = situacaoPagarme(o.status);
+  if (situacao === 'falhou') {   // motivo da recusa, para conferir (sem dados do cliente)
+    const tr = o.charges?.[0]?.last_transaction || {};
+    console.error(JSON.stringify({ evento: 'pagamento recusado pela Pagar.me', metodo, status: tr.status, resposta: tr.gateway_response, antifraude: tr.antifraud_response?.status }));
+  }
   await env.DB.prepare('UPDATE pedidos SET pag_pedido = ?, pag_situacao = ?, pago_em = ? WHERE id = ?')
     .bind(String(o.id || ''), situacao, situacao === 'pago' ? agora() : null, id).run();
   const resposta = { ok: true, id, situacao, valorKit: v.valor, frete, total, teste: !!teste };
