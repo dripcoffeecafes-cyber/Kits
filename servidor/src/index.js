@@ -511,6 +511,61 @@ async function webhookMercadoPago(request, env) {
   return json({ ok: true });
 }
 
+// ---------------- Teste avulso da Pagar.me (temporário, Adriano 15/12/2026) ----------------
+// A loja paga pelo Mercado Pago. Este endereço só refaz, à parte, o teste da Pagar.me no ambiente de teste dela (chave
+// PAGARME_SK_TESTE: nenhum dinheiro, nenhum dado de cliente). Cria um Pix e um checkout de cartão de R$ 1,00, com os mesmos
+// campos da integração de 15/12, e mostra o que a Pagar.me respondeu. Só roda com chave de teste: se a chave guardada for
+// de produção, não cria nada e avisa. Não grava nada no banco da loja, a não ser o contador do limite.
+// Vale até TESTE_PAGARME_ATE e no máximo 6 vezes por hora. Sai do código depois do teste.
+const TESTE_PAGARME_ATE = Date.parse('2026-12-16T03:00:00Z');   // meia-noite de 15/12/2026 em Brasília
+const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function testePagarme(env) {
+  if (Date.now() > TESTE_PAGARME_ATE) throw new Recusa(404, 'Não encontrado.');
+  if (!(await dentroDoLimite(env, 'teste:pagarme', 6, 3600))) throw new Recusa(429, 'Muitos testes seguidos. Espere um pouco.');
+  const chave = String(env.PAGARME_SK_TESTE || '').trim();
+  // só o começo da chave, para saber de que ambiente ela é (o resto nunca sai daqui)
+  const tipo = !chave ? 'sem chave' : /^[a-z]+_test_/i.test(chave) ? 'teste' : /^[a-z]+_/i.test(chave) ? 'produção' : 'formato desconhecido';
+  const resultado = { evento: 'teste da Pagar.me', chave: tipo, pix: null, cartao: null };
+  if (tipo === 'teste') {
+    const base = env.PAGARME_API_TESTE_LOCAL || 'https://api.pagar.me/core/v5';
+    const cliente = { name: 'Teste Blooming', email: 'teste@bloomingclub.com.br', document: '52998224725', document_type: 'CPF', type: 'individual',
+      phones: { mobile_phone: { country_code: '55', area_code: '54', number: '999991234' } } };
+    const chama = async (codigo, pagamento) => {
+      try {
+        const r = await fetch(`${base}/orders`, {
+          method: 'POST', signal: AbortSignal.timeout(15_000),
+          headers: { Authorization: `Basic ${btoa(`${chave}:`)}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ code: `teste-${codigo}-${Date.now()}`, closed: true, customer: cliente,
+            items: [{ code: 'teste', description: 'Teste da integração', amount: 100, quantity: 1 }], payments: [pagamento] }),
+        });
+        return { http: r.status, corpo: await r.json().catch(() => ({})) };
+      } catch (err) { return { http: 0, corpo: { message: `sem resposta da Pagar.me (${String(err.message || err).slice(0, 80)})` } }; }
+    };
+    const errosDe = c => [c?.message, ...Object.values(c?.errors || {}).flat()].filter(Boolean).join(' ');
+    const pix = await chama('pix', { payment_method: 'pix', amount: 100, pix: { expires_in: 600 } });
+    const tr = pix.corpo?.charges?.[0]?.last_transaction || {};
+    resultado.pix = tr.qr_code
+      ? { ok: true, http: pix.http, pedido: pix.corpo.status, transacao: tr.status }
+      : { ok: false, http: pix.http, pedido: pix.corpo?.status, transacao: tr.status,
+        motivo: ((tr.gateway_response?.errors || []).map(e => e.message).join(' ') || errosDe(pix.corpo) || `HTTP ${pix.http}`).slice(0, 400) };
+    const cartao = await chama('cartao', { payment_method: 'checkout', amount: 100, checkout: {
+      expires_in: 60, accepted_payment_methods: ['credit_card'], success_url: env.LOJA_URL, skip_checkout_success_page: true,
+      customer_editable: false, billing_address_editable: true,
+      credit_card: { capture: true, statement_descriptor: 'BLOOMINGCLUB', installments: [{ number: 1, total: 100 }] } } });
+    const url = cartao.corpo?.checkouts?.[0]?.payment_url;
+    resultado.cartao = url
+      ? { ok: true, http: cartao.http, pedido: cartao.corpo.status, url }
+      : { ok: false, http: cartao.http, pedido: cartao.corpo?.status, motivo: (errosDe(cartao.corpo) || `HTTP ${cartao.http}`).slice(0, 400) };
+  }
+  console.log(JSON.stringify(resultado));
+  const linha = (nome, r) => (r.ok ? `<p><b>${nome}:</b> funcionou.</p>` : `<p><b>${nome}:</b> não funcionou. A Pagar.me respondeu: “${escHtml(r.motivo)}”</p>`);
+  const corpo = tipo === 'teste'
+    ? `${linha('Pix', resultado.pix)}${linha('Cartão pela página da Pagar.me', resultado.cartao)}${resultado.cartao.ok ? `<p><a href="${escHtml(resultado.cartao.url)}">Abrir a página de pagamento de teste</a></p>` : ''}`
+    : `<p>O teste não rodou: a chave guardada no servidor para o ambiente de teste é “${tipo}”. Nada foi criado na Pagar.me.</p>`;
+  return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Teste da Pagar.me</title><body style="font:17px/1.5 system-ui,sans-serif;max-width:560px;margin:32px auto;padding:0 18px;color:#222"><h1 style="font-size:23px">Teste da Pagar.me</h1><p>Ambiente de teste da Pagar.me, sem dinheiro de verdade. Chave: ${tipo}. Feito em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.</p>${corpo}</body></html>`,
+    { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' } });
+}
+
 // ---------------- Painel: aparelhos ----------------
 function lerCookie(request, nome) {
   for (const parte of (request.headers.get('Cookie') || '').split(';')) {
@@ -1001,6 +1056,7 @@ async function rotear(request, env, ctx) {
     const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})$/);
     if (mp && metodo === 'GET') return situacaoDoPagamento(request, env, mp[1]);
     if (caminho === '/api/mercadopago/webhook' && metodo === 'POST') return webhookMercadoPago(request, env);
+    if (caminho === '/api/pagarme/teste' && metodo === 'GET') return testePagarme(env);   // temporário: teste avulso da Pagar.me
     throw new Recusa(404, 'Não encontrado.');
   }
   if (caminho.startsWith('/painel/api/')) return painel(request, env, ctx, caminho.slice('/painel/api/'.length), metodo);
