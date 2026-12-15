@@ -73,7 +73,12 @@ with sync_playwright() as p:
     expect(pg.locator('#formSite .privacidade a')).to_have_attribute('href', 'https://www.bloomingclub.com.br/politica-de-privacidade')
     pg.locator('#caminhoSite').scroll_into_view_if_needed(); pg.wait_for_timeout(300)
     pg.screenshot(path=f'{TELAS}/p01-pix-aberto.png', full_page=True)
+    # CPF inexistente: a loja avisa na hora, antes de mandar
+    pg.locator('#formSite [name=documento]').press_sequentially('12345678900')
+    expect(pg.locator('#erroDocumento')).to_have_text('Este CPF não existe. Confira os números.')
+    pg.locator('#formSite [name=documento]').fill('')
     preencher(pg, {'cep': '90010000', 'numero': '100', 'rua': 'Rua Teste', 'bairro': 'Centro', 'cidade': 'Porto Alegre', 'uf': 'rs'})
+    expect(pg.locator('#erroDocumento')).to_be_hidden()
     expect(pg.locator('[name=documento]')).to_have_value('529.982.247-25')
     expect(pg.locator('#empresaSite')).to_be_hidden()
     pg.locator('[name=documento]').fill(''); pg.locator('[name=documento]').press_sequentially('11444777000161')

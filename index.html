@@ -303,7 +303,7 @@
               <input type="hidden" name="metodo" value="">
               <div class="duas">
                 <label class="campo">Nome completo <input name="nome" autocomplete="name" maxlength="80"></label>
-                <label class="campo">CPF <span class="opcional">(ou CNPJ, para a nota)</span><input name="documento" inputmode="numeric" maxlength="18"></label>
+                <label class="campo">CPF <span class="opcional">(ou CNPJ, para a nota)</span><input name="documento" inputmode="numeric" maxlength="18" aria-describedby="erroDocumento"><span id="erroDocumento" class="erro-campo" aria-live="polite"></span></label>
               </div>
               <div class="duas">
                 <label class="campo">E-mail <input name="email" type="email" inputmode="email" autocomplete="email" maxlength="120"></label>

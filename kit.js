@@ -823,7 +823,39 @@ function mascara(campo, formatar) {
 mascara('documento', formatarDocumento);
 // CNPJ: pede razão social e inscrição estadual (a nota é emitida na Betalabs)
 const ehEmpresa = () => formSite.documento.value.replace(/\D/g, '').length === 14;
-formSite.documento.addEventListener('input', () => { $('#empresaSite').hidden = !ehEmpresa(); });
+// CPF e CNPJ conferidos pelos dígitos verificadores aqui mesmo, na hora (Adriano, 15/12: antes a loja só via o tamanho)
+function cpfValido(d) {
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  for (const n of [9, 10]) {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i);
+    if (((soma * 10) % 11) % 10 !== Number(d[n])) return false;
+  }
+  return true;
+}
+function cnpjValido(d) {
+  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+  for (const n of [12, 13]) {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(d[i]) * [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2].slice(13 - n)[i];
+    const resto = soma % 11;
+    if ((resto < 2 ? 0 : 11 - resto) !== Number(d[n])) return false;
+  }
+  return true;
+}
+// Mensagem do documento: aparece quando o número está completo e errado, ou ao sair do campo incompleto
+function conferirDocumento(saindo) {
+  const d = formSite.documento.value.replace(/\D/g, '');
+  let msg = '';
+  if (d.length === 11 && !cpfValido(d)) msg = 'Este CPF não existe. Confira os números.';
+  else if (d.length === 14 && !cnpjValido(d)) msg = 'Este CNPJ não existe. Confira os números.';
+  else if (saindo && d.length && d.length !== 11 && d.length !== 14) msg = 'O CPF tem 11 números (o CNPJ, 14).';
+  $('#erroDocumento').textContent = msg;
+  formSite.documento.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  return !msg && (d.length === 11 || d.length === 14);
+}
+formSite.documento.addEventListener('input', () => { $('#empresaSite').hidden = !ehEmpresa(); conferirDocumento(false); });
+formSite.documento.addEventListener('blur', () => conferirDocumento(true));
 formSite.semIe.addEventListener('change', () => { formSite.ie.disabled = formSite.semIe.checked; if (formSite.semIe.checked) formSite.ie.value = ''; });
 mascara('ie', v => v.replace(/[^\d.\-/]/g, '').slice(0, 20));
 mascara('telefone', v => formatarTelefone(v));
@@ -874,6 +906,7 @@ formSite.addEventListener('submit', async e => {
   if (cliente.nome.split(/\s+/).filter(Boolean).length < 2) return falta(f.nome, 'Digite o nome completo.');
   const doc = cliente.documento.replace(/\D/g, '');
   if (doc.length !== 11 && doc.length !== 14) return falta(f.documento, 'Digite o CPF (ou o CNPJ).');
+  if (!conferirDocumento(true)) return falta(f.documento, doc.length === 14 ? 'Este CNPJ não existe. Confira os números.' : 'Este CPF não existe. Confira os números.');
   if (ehEmpresa() && cliente.razao.length < 3) return falta(f.razao, 'Digite a razão social da empresa.');
   if (ehEmpresa() && !cliente.semIe && cliente.ie.replace(/\D/g, '').length < 8) return falta(f.ie, 'Digite a inscrição estadual, ou marque que a empresa não tem.');
   if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(cliente.email)) return falta(f.email, 'Confira o e-mail.');

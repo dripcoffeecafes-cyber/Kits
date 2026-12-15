@@ -304,6 +304,9 @@ section[id] { scroll-margin-top: 120px; }
 }
 .campo textarea { resize: vertical; }
 .campo input:focus, .campo textarea:focus { outline: none; border-color: var(--acento); background: #fff; }
+.campo input[aria-invalid="true"] { border-color: var(--vermelho); background: #fff; }
+.erro-campo { display: block; min-height: 0; color: var(--vermelho); font-size: 13.5px; line-height: 1.35; }
+.erro-campo:empty { display: none; }
 .opcional { color: var(--tinta-2); }
 .contador { display: block; text-align: right; margin-top: 4px; font-size: 12px; }
 .campo-rotulo { margin: 14px 0 8px; font-size: 14px; color: var(--tinta-2); }
