@@ -351,7 +351,7 @@ function corpoMercadoPago(env, id, metodo, kit, v, qtdKits, frete, cl) {
     identification: { type: pf ? 'CPF' : 'CNPJ', number: cl.documento },
   };
   const endereco = { zip_code: e.cep, street_name: e.rua, street_number: e.numero, neighborhood: e.bairro, city: e.cidade, state: e.uf, ...(e.complemento ? { complement: e.complemento } : {}) };
-  const descricao = `Kit ${kit.nome}`.slice(0, 120);
+  const descricao = (/^kit\b/i.test(kit.nome) ? kit.nome : `Kit ${kit.nome}`).slice(0, 120);   // sem "Kit Kit" na página do Mercado Pago
   if (metodo === 'pix') {
     return {
       type: 'online', processing_mode: 'automatic', external_reference: id, total_amount: total, description: descricao,

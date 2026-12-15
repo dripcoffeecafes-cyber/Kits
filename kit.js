@@ -887,7 +887,10 @@ formSite.addEventListener('submit', async e => {
   janelaPag = null;
   if (metodo === 'cartao' && matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches) {
     try {
-      janelaPag = window.open('', 'pagamento', 'popup,width=520,height=760');
+      // a página do Mercado Pago no computador tem duas colunas e precisa de uns 1000 px de largura (15/12: em 520 px ela saía cortada)
+      const larg = Math.min(1060, (screen.availWidth || 1100) - 40), alt = Math.min(880, (screen.availHeight || 900) - 40);
+      const esq = Math.max(0, Math.round(((screen.availWidth || larg) - larg) / 2)), topo = Math.max(0, Math.round(((screen.availHeight || alt) - alt) / 2));
+      janelaPag = window.open('', 'pagamento', `popup,width=${larg},height=${alt},left=${esq},top=${topo}`);
       if (janelaPag) janelaPag.document.write('<title>Pagamento</title><p style="font:16px system-ui,sans-serif;padding:28px;color:#555">Abrindo o pagamento seguro do Mercado Pago…</p>');
     } catch { janelaPag = null; }
   }
