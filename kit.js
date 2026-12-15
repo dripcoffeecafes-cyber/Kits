@@ -753,9 +753,8 @@ qtdInput.addEventListener('blur', () => { s.qtdKits = lerQtd(); qtdInput.value =
 
 // ---------------- Fechar: pagar no site (Mercado Pago, Adriano 15/12/2026) ----------------
 // O servidor refaz o valor, grava o pedido e abre o pagamento no Mercado Pago. Pix: o QR code aparece aqui.
-// Cartão: só no Checkout Pro do Mercado Pago; o número do cartão nunca é digitado nesta página. No celular, o cliente vai
-// para a página do Mercado Pago e volta (o jeito da documentação deles); no computador, ela abre numa janela por cima da
-// loja e, se o navegador bloquear a janela, vai e volta também. A volta chega em ?pago=<pedido>.
+// Cartão: só no Checkout Pro do Mercado Pago; o número do cartão nunca é digitado nesta página. No celular e no computador,
+// o cliente vai para a página do Mercado Pago na mesma aba e volta (o jeito da documentação deles). A volta chega em ?pago=<pedido>.
 // "Pago" só depois que o servidor confere no Mercado Pago.
 const formSite = $('#formSite');
 const SS_PAGAMENTO = 'kits_pagamento';
@@ -883,17 +882,7 @@ formSite.addEventListener('submit', async e => {
   const metodo = f.metodo.value;
   if (!metodo) return falta($('#formas .forma'), 'Escolha Pix ou cartão.');
 
-  // No computador, a janela do cartão abre já no toque: depois da resposta do servidor o navegador a bloquearia
-  janelaPag = null;
-  if (metodo === 'cartao' && matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches) {
-    try {
-      // a página do Mercado Pago no computador tem duas colunas e precisa de uns 1000 px de largura (15/12: em 520 px ela saía cortada)
-      const larg = Math.min(1060, (screen.availWidth || 1100) - 40), alt = Math.min(880, (screen.availHeight || 900) - 40);
-      const esq = Math.max(0, Math.round(((screen.availWidth || larg) - larg) / 2)), topo = Math.max(0, Math.round(((screen.availHeight || alt) - alt) / 2));
-      janelaPag = window.open('', 'pagamento', `popup,width=${larg},height=${alt},left=${esq},top=${topo}`);
-      if (janelaPag) janelaPag.document.write('<title>Pagamento</title><p style="font:16px system-ui,sans-serif;padding:28px;color:#555">Abrindo o pagamento seguro do Mercado Pago…</p>');
-    } catch { janelaPag = null; }
-  }
+  janelaPag = null;   // cartão: vai para o Mercado Pago na mesma aba, no celular e no computador (Adriano, 15/12)
   const botao = $('#pagar');
   s.enviando = true; botao.disabled = true; botao.textContent = 'Abrindo o pagamento…';
   let r;
@@ -916,7 +905,7 @@ formSite.addEventListener('submit', async e => {
   guardarPagamento();
   if (metodo === 'pix') mostrarPix();
   else if (janelaPag && !janelaPag.closed) { janelaPag.location.href = r.checkout; mostrarCartao(); }
-  else {   // celular ou janela bloqueada: vai para o Mercado Pago e volta em ?pago=<pedido>
+  else {   // vai para o Mercado Pago na mesma aba e volta em ?pago=<pedido>
     mostrarCartao(); acompanhar();   // se o cliente voltar pelo botão do navegador, a página já está na espera, com o link do pagamento
     location.href = r.checkout;
     return;

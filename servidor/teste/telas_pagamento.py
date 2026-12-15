@@ -155,7 +155,7 @@ with sync_playwright() as p:
     expect(pg.locator('#pagoTexto')).to_contain_text(pidc[:8].upper())
     ctx.close()
 
-    # --- computador: Erechim, cartão numa janela por cima da loja; a janela volta do Mercado Pago, avisa a loja e é fechada
+    # --- computador: Erechim, cartão na mesma aba, como no celular (Adriano, 15/12: sem janela por cima)
     ctx, pg = pagina(nav, {'tipo': 'local', 'dia': '', 'janela': 'manha', 'chegarAte': ''}, viewport={'width': 1366, 'height': 900})
     pg.goto(LOJA + '/#kit/kit-pausa/2')
     pg.locator('#dias .dia').first.click()
@@ -164,22 +164,15 @@ with sync_playwright() as p:
     expect(pg.locator('#caminhoSite')).to_be_visible()
     preencher(pg, {'cep': '99700000', 'numero': '50', 'rua': 'Rua Teste', 'bairro': 'Centro'})
     pg.screenshot(path=f'{TELAS}/p04a-computador-cartao.png', full_page=True)
-    with pg.expect_popup() as janela:
-        pg.locator('#pagar').click()
-    pop = janela.value
-    expect(pg.locator('#telaCartao')).to_be_visible()
-    expect(pg.locator('#cartaoTitulo')).to_have_text('Finalize no cartão')
-    pg.wait_for_timeout(800)
-    expect(pop).to_have_url(re.compile('exemplo.invalid/checkout'))
-    pg.screenshot(path=f'{TELAS}/p04-cartao.png')
+    janelas = []
+    ctx.on('page', lambda nova: janelas.append(nova))
+    pg.locator('#pagar').click()
+    expect(pg).to_have_url(re.compile('exemplo.invalid/checkout'), timeout=15000)
+    assert not janelas, 'no computador o cartão não abre outra janela'
     pidj = ultimo()
-    pg.wait_for_timeout(5000)   # a loja já perguntou uma vez; a janela volta depois disso
     marcar(pidj, 'processed')
-    # a página do Mercado Pago devolve o cliente (navegação feita pela própria página, como no redirecionamento de verdade)
-    pop.evaluate(f"location.href = '{LOJA}/?pago={pidj}&status=approved&external_reference={pidj}'")
-    expect(pg.locator('#telaPago')).to_be_visible(timeout=8000)
-    pg.wait_for_timeout(500)
-    assert pop.is_closed(), 'a janela do pagamento devia ter sido fechada pela loja'
+    pg.goto(LOJA + f'/?pago={pidj}&status=approved&external_reference={pidj}')
+    expect(pg.locator('#telaPago')).to_be_visible(timeout=15000)
     ctx.close()
 
     # --- combinar a entrega esconde o pagamento no site; a volta no formato antigo (#pago/<pedido>) continua valendo
