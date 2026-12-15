@@ -836,7 +836,10 @@ function renderPedidos() {
   const doMes = todos.filter(p => conta(p) && p.criado_em.slice(0, 7) === mes);
   const valor = doMes.reduce((s, p) => s + p.valor_kit * p.qtd_kits, 0);
   const esperando = todos.filter(p => conta(p) && p.situacao === 'novo').length;
-  const lista = todos.length ? `<ul class="pedidos">${todos.map(p => {
+  // Quem abriu o Pix ou o cartão no site e não pagou fica à parte, para não misturar com os pedidos de verdade
+  const semPagar = p => !!p.pag_metodo && p.pag_situacao !== 'pago' && p.pag_situacao !== 'estornado';
+  const pedidos = todos.filter(p => !semPagar(p)), tentativas = todos.filter(semPagar);
+  const item = p => {
     const d = p.detalhe;
     return `<li class="pedido ${p.situacao === 'atendido' ? 'atendido' : ''}" data-id="${esc(p.id)}">
       <div class="pedido-topo"><b>${esc(p.nome)}</b><time datetime="${esc(p.criado_em)}">${dataHora(p.criado_em)}</time></div>
@@ -856,8 +859,13 @@ function renderPedidos() {
         <button type="button" class="btn btn-p" data-acao="atender">${p.situacao === 'atendido' ? 'Voltar para novo' : 'Marcar atendido'}</button>
         <button type="button" class="btn-texto perigo" data-acao="excluir-pedido">Excluir</button>
       </div>
-    </li>`; }).join('')}</ul>`
-    : '<div class="vazio"><b>Nenhum pedido ainda</b>Os pedidos fechados na loja aparecem aqui, além da mensagem que chega no WhatsApp.</div>';
+    </li>`; };
+  const aberto = $('#abaPedidos .tentativas')?.open ? ' open' : '';
+  const lista = (pedidos.length ? `<ul class="pedidos">${pedidos.map(item).join('')}</ul>`
+    : '<div class="vazio"><b>Nenhum pedido ainda</b>Os pedidos fechados na loja aparecem aqui, além da mensagem que chega no WhatsApp.</div>')
+    + (tentativas.length ? `<details class="tentativas"${aberto}><summary>Não concluíram o pagamento no site (${tentativas.length})</summary>
+      <p class="muted">Abriram o Pix ou o cartão e não pagaram. Dá para chamar no WhatsApp e ajudar a fechar.</p>
+      <ul class="pedidos">${tentativas.map(item).join('')}</ul></details>` : '');
   $('#abaPedidos').innerHTML = `
     <div class="resumo">
       <div><b>${doMes.length}</b><span>pedidos neste mês</span></div>
@@ -865,20 +873,24 @@ function renderPedidos() {
       <div><b>${esperando}</b><span>esperando atendimento</span></div>
     </div>${lista}`;
 }
-// Pago no site (Mercado Pago): situação, forma, valores e os dados para a nota (a equipe emite à mão)
-const NOMES_PAG = { pago: ['pago', 'selo-pago'], aguardando: ['esperando o pagamento', ''], falhou: ['não pago', 'selo-falta'], cancelado: ['não pago', 'selo-falta'] };
+// Pago no site (Mercado Pago): situação, forma, valores e os dados para a nota (a equipe emite na Betalabs)
+const NOMES_PAG = { pago: ['pago', 'selo-pago'], aguardando: ['esperando o pagamento', ''], analise: ['em análise no Mercado Pago, não entregar ainda', 'selo-falta'], falhou: ['não pago', 'selo-falta'], cancelado: ['não pago', 'selo-falta'], estornado: ['estornado, não entregar', 'selo-novo'] };
 function seloPagamento(p) {
   if (!p.pag_metodo) return '';
   const [nome, classe] = NOMES_PAG[p.pag_situacao] || NOMES_PAG.aguardando;
   return ` <span class="selo ${classe}">${p.pag_metodo === 'pix' ? 'Pix' : 'cartão'}: ${nome}</span>`;
 }
 const formatarDoc = d => (String(d || '').length === 14 ? String(d).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : String(d || '').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'));
+const textoBetalabs = b => (b === 'cadastrado' ? 'cliente cadastrado, pronto para a nota'
+  : b === 'existente' ? 'cliente já tinha cadastro: confira o endereço antes da nota'
+    : b.startsWith('conferir') ? `<b>cadastrar à mão</b> (${esc(b.slice(10))})`
+      : b === 'enviando' ? 'cadastrando…' : 'ainda não cadastrado');
 function dadosDoPagamento(p) {
   const c = p.detalhe.cliente || {}, e = c.endereco;
   const total = p.valor_kit * p.qtd_kits + (p.frete || 0);
   return `<p class="linha"><span>Pagamento: </span>${p.pag_metodo === 'pix' ? 'Pix' : 'Cartão de crédito, à vista'} · ${dinheiro(total)}${p.frete ? ` (com ${dinheiro(p.frete)} de frete)` : ', sem frete'}${p.pago_em ? ` · pago em ${dataHora(p.pago_em)}` : ''}</p>
       <p class="linha"><span>Para a nota: </span>${esc(c.empresa?.razao || p.nome)} · ${c.documento?.length === 14 ? 'CNPJ' : 'CPF'} ${esc(formatarDoc(c.documento))}${c.empresa ? ` · IE ${esc(c.empresa.ie || 'não tem')}` : ''} · ${esc(c.email || '')}</p>
-      ${p.pag_situacao === 'pago' ? `<p class="linha"><span>Betalabs: </span>${p.betalabs_situacao === 'cadastrado' ? 'cliente cadastrado, pronto para a nota' : p.betalabs_situacao.startsWith('conferir') ? `<b>cadastrar à mão</b> (${esc(p.betalabs_situacao.slice(10))})` : 'ainda não cadastrado'}</p>` : ''}
+      ${p.pag_situacao === 'pago' ? `<p class="linha"><span>Betalabs: </span>${textoBetalabs(p.betalabs_situacao || '')}</p>` : ''}
       ${e ? `<p class="linha"><span>Endereço: </span>${esc(`${e.rua}, ${e.numero}${e.complemento ? `, ${e.complemento}` : ''} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')}`)}</p>` : ''}`;
 }
 $('#abaPedidos').addEventListener('click', async e => {

@@ -753,8 +753,10 @@ qtdInput.addEventListener('blur', () => { s.qtdKits = lerQtd(); qtdInput.value =
 
 // ---------------- Fechar: pagar no site (Mercado Pago, Adriano 15/12/2026) ----------------
 // Sem cadastro. O servidor refaz o valor, grava o pedido e abre o pagamento no Mercado Pago. Pix: o QR code aparece aqui.
-// Cartão: só no Checkout Pro do Mercado Pago, numa janela por cima da loja (sem janela, vai e volta pela página dela); o número
-// do cartão nunca é digitado nesta página. "Pago" só depois que o servidor confere no Mercado Pago.
+// Cartão: só no Checkout Pro do Mercado Pago; o número do cartão nunca é digitado nesta página. No celular, o cliente vai
+// para a página do Mercado Pago e volta (o jeito da documentação deles); no computador, ela abre numa janela por cima da
+// loja e, se o navegador bloquear a janela, vai e volta também. A volta chega em ?pago=<pedido>.
+// "Pago" só depois que o servidor confere no Mercado Pago.
 const formSite = $('#formSite');
 const SS_PAGAMENTO = 'kits_pagamento';
 let pagamento = null, cicloPag = 0, janelaPag = null;
@@ -851,9 +853,9 @@ formSite.addEventListener('submit', async e => {
   const metodo = f.metodo.value;
   if (!metodo) return falta(f.querySelector('[name="metodo"]'), 'Escolha Pix ou cartão.');
 
-  // A janela do cartão abre já no toque: depois da resposta do servidor o navegador a bloquearia
+  // No computador, a janela do cartão abre já no toque: depois da resposta do servidor o navegador a bloquearia
   janelaPag = null;
-  if (metodo === 'cartao') {
+  if (metodo === 'cartao' && matchMedia('(hover: hover) and (pointer: fine) and (min-width: 900px)').matches) {
     try {
       janelaPag = window.open('', 'pagamento', 'popup,width=520,height=760');
       if (janelaPag) janelaPag.document.write('<title>Pagamento</title><p style="font:16px system-ui,sans-serif;padding:28px;color:#555">Abrindo o pagamento seguro do Mercado Pago…</p>');
@@ -881,7 +883,11 @@ formSite.addEventListener('submit', async e => {
   guardarPagamento();
   if (metodo === 'pix') mostrarPix();
   else if (janelaPag && !janelaPag.closed) { janelaPag.location.href = r.checkout; mostrarCartao(); }
-  else { location.href = r.checkout; return; }   // janela bloqueada: vai para a página do Mercado Pago e volta em #pago/<id>
+  else {   // celular ou janela bloqueada: vai para o Mercado Pago e volta em ?pago=<pedido>
+    mostrarCartao(); acompanhar();   // se o cliente voltar pelo botão do navegador, a página já está na espera, com o link do pagamento
+    location.href = r.checkout;
+    return;
+  }
   acompanhar();
 });
 
@@ -893,10 +899,28 @@ function mostrarPix() {
   $('#pixCopiar').textContent = 'Copiar código Pix';
   mostrarTela('#telaPix');
 }
-function mostrarCartao() {
+// voltou = o cliente acabou de voltar do Mercado Pago e a confirmação ainda não chegou.
+// analise = o Mercado Pago está analisando o pagamento: o cliente já pagou, não troca de forma nem paga de novo.
+function mostrarCartao({ voltou = false, analise = false } = {}) {
+  $('#cartaoTitulo').textContent = analise ? 'Pagamento em análise' : voltou ? 'Confirmando o pagamento' : 'Finalize no cartão';
+  $('#cartaoTexto').textContent = analise
+    ? 'O Mercado Pago está analisando o seu pagamento. Assim que for aprovado, a equipe avisa você pelo WhatsApp. Não é preciso pagar de novo.'
+    : voltou ? 'Estamos confirmando com o Mercado Pago, o que pode levar alguns instantes.'
+      : 'O pagamento é feito no ambiente seguro do Mercado Pago. Quando terminar, a confirmação aparece aqui.';
   $('#cartaoAbrir').href = pagamento.checkout || '#';
-  $('#cartaoAbrir').hidden = !pagamento.checkout;
+  $('#cartaoAbrir').target = janelaPag && !janelaPag.closed ? 'pagamento' : '';   // na janela já aberta, ou nesta página
+  $('#cartaoAbrir').hidden = voltou || analise || !pagamento.checkout;
+  $('#cartaoEspera').textContent = voltou ? 'Confirmando…' : 'Aguardando o pagamento…';
+  $('#cartaoEspera').hidden = analise;
+  $('#cartaoVoltar').hidden = analise;
   mostrarTela('#telaCartao');
+}
+function emAnalise() {
+  if (pagamento.analise) return;
+  pagamento.analise = true;
+  guardarPagamento();
+  try { janelaPag?.close(); } catch { /* já fechada */ }
+  mostrarCartao({ analise: true });
 }
 $('#pixCopiar').addEventListener('click', async () => {
   const campo = $('#pixCodigo');
@@ -912,21 +936,29 @@ async function conferirAgora() {
     if (!r.ok) return;
     const d = await r.json();
     if (d.situacao === 'pago') pago(d);
-    else if (d.situacao === 'falhou' || d.situacao === 'cancelado') naoPago();
+    else if (['falhou', 'cancelado', 'estornado'].includes(d.situacao)) naoPago();
+    else if (d.situacao === 'analise') emAnalise();
   } catch { /* tenta de novo no próximo ciclo */ }
 }
+// A cada 5 s nos primeiros minutos, depois mais devagar (o pagamento vale 1 hora). Só com a página à vista; ao voltar para
+// ela, confere na hora. O servidor também confere sozinho, então o pedido não depende desta página ficar aberta.
 function acompanhar() {
-  clearInterval(cicloPag);
+  clearTimeout(cicloPag);
   const inicio = Date.now();
-  cicloPag = setInterval(() => {
-    if (Date.now() - inicio > 70 * 60e3) { clearInterval(cicloPag); return; }
+  const ciclo = () => {
+    const passou = Date.now() - inicio;
+    if (!pagamento || passou > 75 * 60e3) return;
     if (document.visibilityState === 'visible') conferirAgora();
-  }, 4000);
+    cicloPag = setTimeout(ciclo, passou < 3 * 60e3 ? 5000 : passou < 15 * 60e3 ? 10000 : 20000);
+  };
+  cicloPag = setTimeout(ciclo, 4000);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pagamento) conferirAgora(); });
+// A janela do cartão, ao voltar do Mercado Pago, avisa esta página para conferir na hora
+window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'kits-conferir' && pagamento) conferirAgora(); });
 
 function pago(d) {
-  clearInterval(cicloPag);
+  clearTimeout(cicloPag);
   try { janelaPag?.close(); } catch { /* já fechada */ }
   const p = pagamento;
   pagamento = null;
@@ -943,7 +975,7 @@ function pago(d) {
   mostrarTela('#telaPago');
 }
 function naoPago() {
-  clearInterval(cicloPag);
+  clearTimeout(cicloPag);
   try { janelaPag?.close(); } catch { /* já fechada */ }
   pagamento = null;
   try { sessionStorage.removeItem(SS_PAGAMENTO); } catch { /* sem armazenamento */ }
@@ -951,30 +983,54 @@ function naoPago() {
   $('#erroSite').textContent = 'O pagamento não foi concluído. Tente de novo ou escolha outra forma.';
 }
 function voltarAoPagamento() {
-  clearInterval(cicloPag);
+  clearTimeout(cicloPag);
   TELAS.forEach(t => { $(t).hidden = true; });
   if (s.kitId && acharKit(s.kitId)) { history.replaceState(null, '', enderecoKit(s.kitId, TOTAL_PASSOS)); mostrarModo('kit'); mostrarPasso(TOTAL_PASSOS); }
   else voltarVitrine();
 }
-$$('[data-voltar-pagar]').forEach(b => b.addEventListener('click', () => {
+// Voltar para trocar a forma de pagamento: o pagamento que ficou aberto é cancelado no Mercado Pago, para o Pix antigo não
+// ser pago por engano junto com o novo. Se nesse meio tempo ele já foi pago, aparece a confirmação.
+$$('[data-voltar-pagar]').forEach(b => b.addEventListener('click', async () => {
+  if (b.disabled) return;
+  clearTimeout(cicloPag);
   try { janelaPag?.close(); } catch { /* já fechada */ }
+  const p = pagamento;
+  if (p) {
+    const texto = b.textContent;
+    b.disabled = true; b.textContent = 'Voltando…';
+    const controle = new AbortController();
+    const timer = setTimeout(() => controle.abort(), 8000);
+    try {
+      const r = await fetch(`${API}/api/pagamentos/${p.id}/cancelar`, { method: 'POST', signal: controle.signal });
+      const d = r.ok ? await r.json() : {};
+      if (d.situacao === 'pago' && pagamento === p) { pago(d); return; }
+      if (d.situacao === 'analise' && pagamento === p) { emAnalise(); acompanhar(); return; }
+    } catch { /* sem resposta: o pagamento aberto vence sozinho em 1 hora */ } finally { clearTimeout(timer); b.disabled = false; b.textContent = texto; }
+  }
   pagamento = null;
   try { sessionStorage.removeItem(SS_PAGAMENTO); } catch { /* sem armazenamento */ }
   voltarAoPagamento();
 }));
 $$('[data-outro-kit]').forEach(b => b.addEventListener('click', recomecar));
 
-// Volta da página do Mercado Pago (#pago/<pedido>) ou recarregou a página no meio do pagamento
+// Volta da página do Mercado Pago ou recarregou a página no meio do pagamento. O Mercado Pago devolve o cliente em
+// ?pago=<pedido> e acrescenta os parâmetros dele (external_reference é o mesmo pedido); #pago/<pedido> é o formato antigo.
 function retomarPagamento() {
-  const m = location.hash.match(/^#pago\/([a-f0-9-]{36})$/);
+  const q = new URLSearchParams(location.search);
+  const ehPedido = v => (/^[a-f0-9-]{36}$/.test(v || '') ? v : '');
+  const voltou = ehPedido(q.get('pago')) || ehPedido(q.get('external_reference')) || ehPedido(location.hash.match(/^#pago\/([a-f0-9-]{36})/)?.[1]);
   try { pagamento = JSON.parse(sessionStorage.getItem(SS_PAGAMENTO) || 'null'); } catch { pagamento = null; }
-  if (m) {
-    if (!pagamento || pagamento.id !== m[1]) pagamento = { id: m[1], metodo: 'cartao', total: 0, kitId: '', kitNome: '', qtd: 1, checkout: '' };
-    history.replaceState(null, '', location.pathname + location.search);
+  if (voltou) {
+    if (!pagamento || pagamento.id !== voltou) pagamento = { id: voltou, metodo: 'cartao', total: 0, kitId: '', kitNome: '', qtd: 1, checkout: '' };
+    guardarPagamento();
+    history.replaceState(null, '', location.pathname);   // tira do endereço o pedido e os parâmetros do Mercado Pago
+    // Voltou dentro da janela do cartão: a página que abriu a janela confere na hora e a fecha
+    try { if (window.opener && window.opener !== window) window.opener.postMessage('kits-conferir', location.origin); } catch { /* sem a outra página */ }
   }
   if (!pagamento?.id) { pagamento = null; return false; }
   mostrarModo('kit');
-  if (pagamento.metodo === 'pix' && pagamento.pix) mostrarPix(); else mostrarCartao();
+  if (pagamento.metodo === 'pix' && pagamento.pix) mostrarPix();
+  else mostrarCartao({ voltou: !!voltou || !pagamento.checkout, analise: !!pagamento.analise });
   conferirAgora();
   acompanhar();
   return true;

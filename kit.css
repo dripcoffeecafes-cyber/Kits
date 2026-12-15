@@ -567,3 +567,5 @@ body[data-etapa="enviado"] .barra { display: none; }
 
 .marcar { display: flex; gap: 10px; align-items: center; font-size: 14.5px; color: var(--tinta-2); }
 .marcar input { width: 18px; height: 18px; accent-color: var(--acento); margin: 0; }
+#formSite .privacidade { margin: 2px 0 0; font-size: 12.5px; text-align: center; }
+#formSite .privacidade a { color: inherit; text-decoration: underline; }

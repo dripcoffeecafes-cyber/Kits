@@ -39,6 +39,8 @@
     // Acesso: segredos do Worker (BETALABS_TOKEN, ou BETALABS_CLIENT_ID/CLIENT_SECRET/USUARIO/SENHA). Vazio = não cadastra.
     "BETALABS_LOJA": "bloomingclub"
   },
+  // Conferência agendada dos pagamentos no Mercado Pago (src/index.js > conferenciaAgendada), a cada 5 minutos.
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "head_sampling_rate": 1 },

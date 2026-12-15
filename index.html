@@ -332,6 +332,7 @@
               </div>
               <p id="erroSite" class="erro" role="alert"></p>
               <button id="pagar" class="pilula pilula-acento pilula-grande pilula-bloco" type="submit">Pagar</button>
+              <p class="nota privacidade">Seus dados são usados só para o pagamento, a entrega e a nota fiscal. <a href="https://www.bloomingclub.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de privacidade</a></p>
             </form>
             <p class="ou"><span>ou</span></p>
           </div>
@@ -371,18 +372,18 @@
           <p class="pix-valor" id="pixValor"></p>
           <textarea id="pixCodigo" class="pix-codigo" rows="3" readonly aria-label="Código Pix copia e cola"></textarea>
           <button id="pixCopiar" class="pilula pilula-acento pilula-grande pilula-bloco" type="button">Copiar código Pix</button>
-          <p class="nota pix-espera" id="pixEspera">Aguardando o pagamento…</p>
+          <p class="nota pix-espera" id="pixEspera">Aguardando o pagamento… O código vale por 1 hora.</p>
           <button class="btn-texto" type="button" data-voltar-pagar>Voltar e trocar a forma de pagamento</button>
         </div>
       </section>
 
       <section id="telaCartao" class="enviado" hidden>
         <div class="cartao-ok">
-          <h1>Finalize no cartão</h1>
-          <p>O pagamento abriu numa janela segura do Mercado Pago. Quando terminar, a confirmação aparece aqui.</p>
-          <a id="cartaoAbrir" class="pilula pilula-acento pilula-grande pilula-bloco" target="pagamento" rel="opener">Abrir o pagamento</a>
-          <p class="nota pix-espera">Aguardando o pagamento…</p>
-          <button class="btn-texto" type="button" data-voltar-pagar>Voltar e trocar a forma de pagamento</button>
+          <h1 id="cartaoTitulo">Finalize no cartão</h1>
+          <p id="cartaoTexto">O pagamento é feito no ambiente seguro do Mercado Pago. Quando terminar, a confirmação aparece aqui.</p>
+          <a id="cartaoAbrir" class="pilula pilula-acento pilula-grande pilula-bloco" rel="opener">Abrir o pagamento</a>
+          <p class="nota pix-espera" id="cartaoEspera">Aguardando o pagamento…</p>
+          <button id="cartaoVoltar" class="btn-texto" type="button" data-voltar-pagar>Voltar e trocar a forma de pagamento</button>
         </div>
       </section>
 

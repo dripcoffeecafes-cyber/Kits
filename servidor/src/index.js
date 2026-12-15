@@ -231,28 +231,44 @@ async function criarPedido(request, env) {
 }
 
 // ---------------- Público: pagamento no site (Mercado Pago, Adriano 15/12/2026) ----------------
-// Sem cadastro do cliente, na conta da empresa. API de Orders do Mercado Pago (https://www.mercadopago.com.br/developers).
+// Sem cadastro do cliente, na conta da empresa. API de Orders do Mercado Pago (https://www.mercadopago.com.br/developers),
+// revisada contra a documentação em 15/12/2026.
 // Pix: Checkout Transparente, o QR code aparece na loja. Cartão: só no Checkout Pro, no ambiente do Mercado Pago (o número
-// do cartão nunca passa por aqui nem pela página da loja), à vista. O pedido vira "pago" só depois de conferido na API:
-// o webhook e a loja apenas pedem a conferência. Token: segredo do Worker (MP_ACCESS_TOKEN em produção,
-// MP_ACCESS_TOKEN_TESTE em teste), escolhido por PAGAMENTO_MODO (wrangler.jsonc). Em teste, o pedido entra como teste.
+// do cartão nunca passa por aqui nem pela página da loja), à vista, sem boleto.
+// O pedido vira "pago" só depois de conferido na API (GET /v1/orders/<id>). Quem pede a conferência: a loja, enquanto o
+// cliente espera; o webhook (em produção; em teste o Mercado Pago não manda aviso); e a conferência agendada, a cada
+// 5 minutos, que pega o Pix pago depois que o cliente fechou a página.
+// Token: segredo do Worker (MP_ACCESS_TOKEN em produção, MP_ACCESS_TOKEN_TESTE em teste; os dois começam com APP_USR-),
+// escolhido por PAGAMENTO_MODO (wrangler.jsonc). Em teste, o pedido entra no painel como teste.
+// Assinatura do webhook: segredo MP_WEBHOOK_SECRET (Suas integrações > Webhooks > assinatura secreta).
 const MP_API = 'https://api.mercadopago.com';
-const VALIDADE = 'PT1H';   // validade do Pix e do checkout do cartão
+const VALIDADE = 'PT1H';          // validade do Pix e do checkout do cartão
+const CONFERIR_SEGUNDOS = 4;      // a loja pergunta a cada 5 s ou mais; por pedido, o Mercado Pago é consultado no máximo a cada tanto
 const modoTeste = env => env.PAGAMENTO_MODO !== 'producao';
+const MSG_FORA = 'O pagamento não abriu agora. Tente de novo ou peça pelo WhatsApp.';
 
 async function mercadoPago(env, metodo, caminho, corpo, chave = null) {
   const token = String((modoTeste(env) ? env.MP_ACCESS_TOKEN_TESTE : env.MP_ACCESS_TOKEN) || '').trim();
-  if (!token) throw new Error('token do Mercado Pago não configurado');
-  const r = await fetch(`${env.MP_API_TESTE_LOCAL && modoTeste(env) ? env.MP_API_TESTE_LOCAL : MP_API}${caminho}`, {
-    method: metodo,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json',
-      ...(chave ? { 'X-Idempotency-Key': chave } : {}) },
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  });
+  if (!token) { console.error(JSON.stringify({ evento: 'erro no Mercado Pago', mensagem: 'token não configurado' })); throw new Recusa(503, MSG_FORA); }
+  const url = `${env.MP_API_TESTE_LOCAL && modoTeste(env) ? env.MP_API_TESTE_LOCAL : MP_API}${caminho}`;
+  // Sem resposta ou erro do lado deles: uma segunda tentativa. A chave de idempotência garante que a order não sai em dobro.
+  let r = null;
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    try {
+      r = await fetch(url, {
+        method: metodo, signal: AbortSignal.timeout(9000),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json',
+          ...(chave ? { 'X-Idempotency-Key': chave } : {}) },
+        body: corpo ? JSON.stringify(corpo) : undefined,
+      });
+    } catch { r = null; }
+    if (r && r.status < 500 && r.status !== 429) break;
+  }
+  if (!r) { console.error(JSON.stringify({ evento: 'erro no Mercado Pago', caminho, mensagem: 'sem resposta' })); throw new Recusa(502, MSG_FORA); }
   const dados = await r.json().catch(() => ({}));
   if (!r.ok) {
     console.error(JSON.stringify({ evento: 'erro no Mercado Pago', status: r.status, caminho, mensagem: dados?.message, erros: dados?.errors || dados?.cause }));
-    throw new Recusa(502, 'O pagamento não abriu agora. Tente de novo ou peça pelo WhatsApp.');
+    throw new Recusa(502, MSG_FORA);
   }
   return dados;
 }
@@ -322,6 +338,7 @@ function clienteDoPagamento(c, entrega) {
 }
 
 const reais = centavos => (centavos / 100).toFixed(2);
+const voltaLoja = (env, id) => `${env.LOJA_URL}/?pago=${id}`;
 function corpoMercadoPago(env, id, metodo, kit, v, qtdKits, frete, cl) {
   const total = reais(v.valor * qtdKits + frete);
   const e = cl.endereco;
@@ -353,14 +370,20 @@ function corpoMercadoPago(env, id, metodo, kit, v, qtdKits, frete, cl) {
     ],
     config: {
       statement_descriptor: 'BLOOMINGCLUB',
-      online: { success_url: `${env.LOJA_URL}/#pago/${id}`, pending_url: `${env.LOJA_URL}/#pago/${id}`, failure_url: `${env.LOJA_URL}/#pago/${id}` },
-      payment_method: { max_installments: 1 },
+      // Volta para a loja com ?pago=<pedido> (o Mercado Pago acrescenta os parâmetros dele); sozinho, só quando aprovado:
+      // recusado, o cliente fica no Mercado Pago para tentar de novo e volta pelo botão.
+      online: { success_url: voltaLoja(env, id), pending_url: voltaLoja(env, id), failure_url: voltaLoja(env, id), auto_return: 'approved' },
+      // Cartão à vista (até o Adriano decidir parcelamento) e sem boleto, que demora dias e o pedido vale 1 hora
+      payment_method: { max_installments: 1, not_allowed_types: ['ticket'] },
     },
   };
 }
 
-async function criarPagamento(request, env) {
-  await limitePedidos(request, env);
+async function criarPagamento(request, env, ctx) {
+  // limite próprio: trocar de Pix para cartão abre outro pagamento, e isso não pode gastar o limite dos pedidos pelo WhatsApp
+  if (!(await dentroDoLimite(env, `pagar:${await chaveIp(request)}`, 12, 3600)) || !(await dentroDoLimite(env, 'pagar:todos', 600, 86400))) {
+    throw new Recusa(429, 'Muitas tentativas seguidas. Fale com a gente pelo WhatsApp.');
+  }
   const c = await lerJson(request, 14_000);
   const metodo = c.metodo === 'pix' ? 'pix' : c.metodo === 'cartao' ? 'cartao' : '';
   if (!metodo) throw new Recusa(400, 'Escolha Pix ou cartão.');
@@ -370,7 +393,7 @@ async function criarPagamento(request, env) {
   if (entrega.tipo === 'local' && (!entrega.dia || !entrega.janela)) throw new Recusa(400, 'Escolha o dia e o horário da entrega.');
   const cl = clienteDoPagamento(c, entrega);
   const id = crypto.randomUUID();
-  const teste = modoTeste(env) || c.teste ? 1 : 0;
+  const teste = modoTeste(env) ? 1 : 0;   // quem decide é o modo do servidor, nunca o que a loja manda
   const det = { ...detalhe, cliente: { email: cl.email, documento: cl.documento, endereco: cl.endereco, telefone: cl.telefone, ...(cl.empresa ? { empresa: cl.empresa } : {}) } };
   const total = v.valor * qtdKits + frete;
   // grava antes de cobrar: se o Mercado Pago cobrar e algo falhar depois, o pedido já está no painel
@@ -392,6 +415,7 @@ async function criarPagamento(request, env) {
   }
   await env.DB.prepare('UPDATE pedidos SET pag_pedido = ?, pag_situacao = ?, pago_em = ? WHERE id = ?')
     .bind(String(o.id || ''), situacao, situacao === 'pago' ? agora() : null, id).run();
+  if (situacao === 'pago') ctx.waitUntil(cadastrarNaBetalabs(env, id));
   const resposta = { ok: true, id, situacao, valorKit: v.valor, frete, total, teste: !!teste };
   if (situacao === 'falhou') return json({ ...resposta, erro: 'O pagamento não foi aceito. Tente de novo ou escolha outra forma.' }, 402, cors(request, env));
   if (metodo === 'pix') {
@@ -406,23 +430,72 @@ async function criarPagamento(request, env) {
   return json(resposta, 201, cors(request, env));
 }
 
-// Situação da order no Mercado Pago: processed = pago; action_required/created/processing = esperando
-const situacaoMP = st => (st === 'processed' ? 'pago' : st === 'failed' ? 'falhou'
-  : ['canceled', 'cancelled', 'expired', 'refunded', 'charged_back'].includes(st) ? 'cancelado' : 'aguardando');
+// Situação da order no Mercado Pago (documentação de 15/12/2026): processed = pago (também com estorno parcial);
+// refunded = estornado inteiro; failed = recusado; canceled = cancelado ou vencido sem pagamento;
+// processing = em análise no Mercado Pago (o cliente já pagou e não deve pagar de novo);
+// created e action_required (esperando o Pix) = esperando.
+const situacaoMP = st => (st === 'processed' ? 'pago' : st === 'refunded' ? 'estornado' : st === 'failed' ? 'falhou'
+  : st === 'canceled' || st === 'expired' ? 'cancelado' : st === 'processing' ? 'analise' : 'aguardando');
+const ESPERANDO = ['aguardando', 'analise'];
 
-// Confere na API do Mercado Pago e grava a situação (a loja pergunta em ciclo; o webhook também pede).
-async function conferirPagamento(env, p) {
-  if (!p.pag_pedido || p.pag_situacao === 'pago') return p.pag_situacao;
+// Confere na API do Mercado Pago e grava a situação.
+// A loja (direto = false) só confere pedido que está esperando, e no máximo uma vez a cada CONFERIR_SEGUNDOS por pedido.
+// O webhook e a conferência agendada (direto = true) conferem sempre e aceitam qualquer mudança, inclusive estorno de
+// pedido já pago e aprovação que chegou depois de uma recusa.
+async function conferirPagamento(env, ctx, p, { direto = false } = {}) {
+  if (!p.pag_pedido) return p.pag_situacao;
+  if (!direto && (!ESPERANDO.includes(p.pag_situacao) || !(await dentroDoLimite(env, `conferir:${p.id}`, 1, CONFERIR_SEGUNDOS)))) return p.pag_situacao;
   const o = await mercadoPago(env, 'GET', `/v1/orders/${encodeURIComponent(p.pag_pedido)}`);
-  if (o.external_reference && o.external_reference !== p.id) throw new Error('order do Mercado Pago de outro pedido');
+  if (o.external_reference !== p.id) throw new Error('order do Mercado Pago de outro pedido');
   const situacao = situacaoMP(o.status);
   if (situacao !== p.pag_situacao) {
-    await env.DB.prepare('UPDATE pedidos SET pag_situacao = ?, pago_em = ? WHERE id = ?')
-      .bind(situacao, situacao === 'pago' ? agora() : null, p.id).run();
-    console.log(JSON.stringify({ evento: 'pagamento', pedido: p.id, situacao }));
+    // pago_em fica com a hora da primeira confirmação, mesmo se depois houver estorno
+    await env.DB.prepare(`UPDATE pedidos SET pag_situacao = ?1, pago_em = CASE WHEN ?1 = 'pago' AND pago_em IS NULL THEN ?2 ELSE pago_em END WHERE id = ?3`)
+      .bind(situacao, agora(), p.id).run();
+    console.log(JSON.stringify({ evento: 'pagamento', pedido: p.id, de: p.pag_situacao, para: situacao, detalhe: o.status_detail }));
   }
-  if (situacao === 'pago') await cadastrarNaBetalabs(env, p.id);
+  // em segundo plano, para a confirmação do cliente e a resposta ao webhook não esperarem a Betalabs
+  if (situacao === 'pago') ctx.waitUntil(cadastrarNaBetalabs(env, p.id));
   return situacao;
+}
+
+// O cliente voltou para trocar a forma de pagamento: a order que ficou aberta é cancelada, para o Pix antigo não ser
+// pago por engano junto com o novo pagamento. Só cancela o que ainda está esperando (created ou action_required);
+// pagamento em análise não se cancela, e a loja avisa o cliente para não pagar de novo.
+async function cancelarPagamento(request, env, ctx, id) {
+  if (!(await dentroDoLimite(env, `cancelar:${await chaveIp(request)}`, 30, 3600))) throw new Recusa(429, 'Muitas tentativas seguidas.');
+  const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao FROM pedidos WHERE id = ?').bind(id).first();
+  if (!p || !p.pag_pedido) throw new Recusa(404, 'Pedido não encontrado.');
+  let situacao = await conferirPagamento(env, ctx, p, { direto: true });   // pode ter sido pago nesse meio tempo
+  if (situacao === 'aguardando') {
+    try {
+      await mercadoPago(env, 'POST', `/v1/orders/${encodeURIComponent(p.pag_pedido)}/cancel`, null, `cancelar-${p.id}`);
+      await env.DB.prepare(`UPDATE pedidos SET pag_situacao = 'cancelado' WHERE id = ? AND pag_situacao = 'aguardando'`).bind(p.id).run();
+      situacao = 'cancelado';
+    } catch { /* em análise ou já mudou: a conferência agendada acerta a situação */ }
+  }
+  return json({ id, situacao }, 200, cors(request, env));
+}
+
+// Conferência agendada (a cada 5 minutos, wrangler.jsonc > triggers): não depende do cliente com a página aberta nem do
+// webhook. Confere o que está esperando (até 3 dias, por causa do cartão em análise) e o que foi recusado ou cancelado
+// nos últimos 90 minutos (aprovação que chega depois; a order vale 1 hora). Pedido que nem chegou a abrir no Mercado Pago sai da espera.
+async function conferenciaAgendada(env, ctx) {
+  const haDias = new Date(Date.now() - 3 * 86400e3).toISOString(), haPouco = new Date(Date.now() - 90 * 60e3).toISOString();
+  const haMinutos = new Date(Date.now() - 10 * 60e3).toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE pedidos SET pag_situacao = 'falhou' WHERE pag_metodo != '' AND pag_situacao = 'aguardando' AND pag_pedido = '' AND criado_em < ?`).bind(haMinutos),
+    env.DB.prepare(`UPDATE pedidos SET betalabs_situacao = 'conferir: o cadastro não terminou' WHERE betalabs_situacao = 'enviando' AND pago_em < ?`).bind(haMinutos),
+    env.DB.prepare('DELETE FROM limites WHERE inicio < ?').bind(Math.floor(Date.now() / 1000) - 2 * 86400),
+  ]);
+  const r = await env.DB.prepare(
+    `SELECT id, pag_pedido, pag_situacao FROM pedidos
+      WHERE pag_pedido != '' AND ((pag_situacao IN ('aguardando', 'analise') AND criado_em > ?1) OR (pag_situacao IN ('falhou', 'cancelado') AND criado_em > ?2))
+      ORDER BY criado_em DESC LIMIT 15`).bind(haDias, haPouco).all();
+  for (const p of r.results) {
+    try { await conferirPagamento(env, ctx, p, { direto: true }); }
+    catch (err) { console.error(JSON.stringify({ evento: 'conferência agendada', pedido: p.id, erro: String(err.message || err) })); }
+  }
 }
 
 // ---------------- Cliente na Betalabs, para a nota (Adriano, 15/12/2026) ----------------
@@ -430,7 +503,9 @@ async function conferirPagamento(env, p) {
 // Só isso: nada mais é criado nem mudado na Betalabs. API: https://api.betalabs.net/docs (v0.1.0).
 // Acesso: segredos do Worker (o Adriano cadastra): BETALABS_TOKEN, ou BETALABS_CLIENT_ID, BETALABS_CLIENT_SECRET,
 // BETALABS_USUARIO e BETALABS_SENHA (OAuth2). Loja: BETALABS_LOJA (subdomínio). Em modo teste, só com BETALABS_NO_TESTE = "sim".
+// Quem já tem cadastro lá (mesmo CPF ou CNPJ) não é criado de novo nem alterado: o painel avisa para conferir o endereço.
 // Se falhar, o pedido fica com "conferir" no painel e a equipe cadastra à mão; o pagamento não é afetado.
+// Roda em segundo plano (ctx.waitUntil), depois da confirmação do pagamento.
 let tokenBetalabs = { ate: 0, valor: '' };
 async function acessoBetalabs(env, base) {
   if (env.BETALABS_TOKEN) return String(env.BETALABS_TOKEN).trim().replace(/^bearer\s+/i, '');   // o mesmo token do ERP (pedido ao time de sucesso da Betalabs)
@@ -450,19 +525,19 @@ const nomeBetalabs = t => String(t || '').replace(/&/g, ' e ').replace(/[^\p{L}'
 async function cadastrarNaBetalabs(env, id) {
   const configurado = env.BETALABS_LOJA && (env.BETALABS_TOKEN || (env.BETALABS_CLIENT_ID && env.BETALABS_USUARIO && env.BETALABS_SENHA));
   if (!configurado || (modoTeste(env) && env.BETALABS_NO_TESTE !== 'sim')) return;
-  // marca antes de enviar: a loja e o webhook podem chegar juntos, e o cliente só pode ser criado uma vez
-  const pega = await env.DB.prepare(`UPDATE pedidos SET betalabs_situacao = 'enviando' WHERE id = ? AND betalabs_situacao = '' AND pag_situacao = 'pago'`).bind(id).run();
-  if (!pega.meta?.changes) return;
-  const p = await env.DB.prepare('SELECT nome, contato, detalhe FROM pedidos WHERE id = ?').bind(id).first();
-  const c = JSON.parse(p.detalhe).cliente || {};
-  const base = modoTeste(env) && env.BETALABS_API_TESTE_LOCAL ? env.BETALABS_API_TESTE_LOCAL
-    : `https://${String(env.BETALABS_LOJA).replace(/[^a-z0-9-]/gi, '')}.api.betalabs.net`;
   let situacao = 'cadastrado', clienteId = '';
   try {
+    // marca antes de enviar: a loja, o webhook e a conferência agendada podem chegar juntos, e o cliente só pode ser criado uma vez
+    const pega = await env.DB.prepare(`UPDATE pedidos SET betalabs_situacao = 'enviando' WHERE id = ? AND betalabs_situacao = '' AND pag_situacao = 'pago'`).bind(id).run();
+    if (!pega.meta?.changes) return;
+    const p = await env.DB.prepare('SELECT nome, contato, detalhe FROM pedidos WHERE id = ?').bind(id).first();
+    const c = JSON.parse(p.detalhe).cliente || {};
+    const base = modoTeste(env) && env.BETALABS_API_TESTE_LOCAL ? env.BETALABS_API_TESTE_LOCAL
+      : `https://${String(env.BETALABS_LOJA).replace(/[^a-z0-9-]/gi, '')}.api.betalabs.net`;
     const token = await acessoBetalabs(env, base);
+    const cab = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' };
     const chama = async (caminho, corpo) => {
-      const r = await fetch(`${base}${caminho}`, { method: 'POST', body: JSON.stringify(corpo),
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' } });
+      const r = await fetch(`${base}${caminho}`, { method: 'POST', body: JSON.stringify(corpo), headers: cab, signal: AbortSignal.timeout(10_000) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
         const motivo = Object.values(d.errors || {}).flat().join(' ') || d.message || `HTTP ${r.status}`;
@@ -470,43 +545,79 @@ async function cadastrarNaBetalabs(env, id) {
       }
       return d.data || d;
     };
-    const pj = String(c.documento).length === 14;
-    const partes = nomeBetalabs(p.nome).split(' ');
-    const cli = await chama('/api/clients', pj
-      ? { legal_personality: 1, name1: nomeBetalabs(c.empresa?.razao), document1: c.documento, document2: c.empresa?.ie || undefined,
-        icms_tax_payer_type: c.empresa?.ie ? 1 : 9, final_customer: 1, email: c.email }
-      : { legal_personality: 0, name1: partes[0], name2: partes.slice(1).join(' ') || undefined, document1: c.documento,
-        icms_tax_payer_type: 9, final_customer: 1, email: c.email });
-    clienteId = String(cli.id || '');
-    if (!clienteId) throw new Error('a Betalabs não devolveu o cliente');
-    const e = c.endereco;
-    if (e) await chama(`/api/clients/${clienteId}/addresses`, { zip_code: e.cep, address: e.rua, number: e.numero, complement: e.complemento || undefined,
-      neighborhood: e.bairro, city: e.cidade, state: e.uf, country: 'Brasil' });
-    const tel = String(c.telefone || p.contato).replace(/\D/g, '');
-    await chama(`/api/clients/${clienteId}/telephones`, { ddi: '+55', ddd: tel.slice(0, 2), number: tel.slice(2) });
+    // Quem já é cliente na Betalabs (assinante do clube, por exemplo) não é criado de novo nem alterado: só consulta.
+    // Vale apenas se o documento devolvido for exatamente o mesmo; se a API ignorar o filtro, segue para o cadastro.
+    let existente = null;
+    try {
+      const r = await fetch(`${base}/api/clients?${new URLSearchParams({ document1: c.documento, _limit: '5' })}`, { headers: cab, signal: AbortSignal.timeout(10_000) });
+      const lista = r.ok ? (await r.json().catch(() => ({}))).data : null;
+      existente = (Array.isArray(lista) ? lista : []).find(x => String(x?.document1 ?? '').replace(/\D/g, '') === c.documento) || null;
+    } catch { /* sem a consulta, segue para o cadastro */ }
+    if (existente?.id) {
+      clienteId = String(existente.id);
+      situacao = 'existente';
+    } else {
+      const pj = String(c.documento).length === 14;
+      const partes = nomeBetalabs(p.nome).split(' ');
+      const cli = await chama('/api/clients', pj
+        ? { legal_personality: 1, name1: nomeBetalabs(c.empresa?.razao), document1: c.documento, document2: c.empresa?.ie || undefined,
+          icms_tax_payer_type: c.empresa?.ie ? 1 : 9, final_customer: 1, email: c.email }
+        : { legal_personality: 0, name1: partes[0], name2: partes.slice(1).join(' ') || undefined, document1: c.documento,
+          icms_tax_payer_type: 9, final_customer: 1, email: c.email });
+      clienteId = String(cli.id || '');
+      if (!clienteId) throw new Error('a Betalabs não devolveu o cliente');
+      const e = c.endereco;
+      if (e) await chama(`/api/clients/${clienteId}/addresses`, { zip_code: e.cep, address: e.rua, number: e.numero, complement: e.complemento || undefined,
+        neighborhood: e.bairro, city: e.cidade, state: e.uf, country: 'Brasil' });
+      const tel = String(c.telefone || p.contato).replace(/\D/g, '');
+      await chama(`/api/clients/${clienteId}/telephones`, { ddi: '+55', ddd: tel.slice(0, 2), number: tel.slice(2) });
+    }
   } catch (err) {
     situacao = `conferir: ${String(err.message || err).slice(0, 180)}`;
     console.error(JSON.stringify({ evento: 'cliente na Betalabs', pedido: id, erro: situacao }));
   }
-  await env.DB.prepare('UPDATE pedidos SET betalabs_cliente = ?, betalabs_situacao = ? WHERE id = ?').bind(clienteId, situacao, id).run();
+  try { await env.DB.prepare('UPDATE pedidos SET betalabs_cliente = ?, betalabs_situacao = ? WHERE id = ?').bind(clienteId, situacao, id).run(); }
+  catch (err) { console.error(JSON.stringify({ evento: 'cliente na Betalabs', pedido: id, erro: String(err.message || err) })); }
 }
 
-async function situacaoDoPagamento(request, env, id) {
-  if (!(await dentroDoLimite(env, `pagamento:${await chaveIp(request)}`, 400, 3600))) throw new Recusa(429, 'Muitas consultas seguidas.');
+// A loja pergunta em ciclo enquanto o cliente espera (kit.js > acompanhar: a cada 5 s no começo, depois mais devagar,
+// cerca de 300 perguntas por hora no máximo). A resposta sai do banco; o Mercado Pago só é consultado de tempos em tempos.
+async function situacaoDoPagamento(request, env, ctx, id) {
+  if (!(await dentroDoLimite(env, `pagamento:${await chaveIp(request)}`, 1500, 3600))) throw new Recusa(429, 'Muitas consultas seguidas.');
   const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao, pag_metodo, valor_kit, qtd_kits, frete, kit_id, kit_nome FROM pedidos WHERE id = ?').bind(id).first();
   if (!p || !p.pag_metodo) throw new Recusa(404, 'Pedido não encontrado.');
-  const situacao = await conferirPagamento(env, p);
+  let situacao = p.pag_situacao;
+  try { situacao = await conferirPagamento(env, ctx, p); }
+  catch (err) { if (!(err instanceof Recusa)) throw err; }   // Mercado Pago fora do ar: responde o que o banco sabe
   return json({ id, situacao, metodo: p.pag_metodo, kit: p.kit_id, kitNome: p.kit_nome, qtd: p.qtd_kits, total: p.valor_kit * p.qtd_kits + p.frete }, 200, cors(request, env));
 }
 
-// Webhook do Mercado Pago (cadastrado pelo Adriano em Suas integrações, evento Order). Não confia no corpo: só pega o
-// id da order e confere na API.
-async function webhookMercadoPago(request, env) {
+// Webhook do Mercado Pago (cadastrado pelo Adriano em Suas integrações > Webhooks, evento "Order (Mercado Pago)").
+// Com o segredo MP_WEBHOOK_SECRET no Worker, confere a assinatura do aviso (cabeçalho x-signature: "ts=...,v1=..."):
+// HMAC-SHA256, em hexadecimal, do texto "id:<data.id do endereço, em minúsculas>;request-id:<x-request-id>;ts:<ts>;".
+// Mesmo assim não confia no corpo: só pega o id da order e confere na API. Responde 200 em até 22 s, senão eles repetem.
+async function assinaturaValida(request, env) {
+  const segredo = String(env.MP_WEBHOOK_SECRET || '').trim();
+  if (!segredo) return true;   // sem segredo cadastrado, vale só a conferência na API
+  const partes = Object.fromEntries((request.headers.get('x-signature') || '').split(',').map(x => x.trim().split('=')).filter(x => x.length === 2));
+  if (!partes.ts || !/^[a-f0-9]{64}$/i.test(partes.v1 || '')) return false;
+  const idUrl = (new URL(request.url).searchParams.get('data.id') || '').toLowerCase();
+  const pedido = request.headers.get('x-request-id') || '';
+  const texto = `${idUrl ? `id:${idUrl};` : ''}${pedido ? `request-id:${pedido};` : ''}ts:${partes.ts};`;
+  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(segredo), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return iguais(hex(await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode(texto))), partes.v1.toLowerCase());
+}
+async function webhookMercadoPago(request, env, ctx) {
+  if (!(await assinaturaValida(request, env))) {
+    console.error(JSON.stringify({ evento: 'webhook do Mercado Pago', erro: 'assinatura inválida' }));
+    return json({ erro: 'assinatura inválida' }, 401);
+  }
   const c = await lerJson(request, 200_000).catch(() => ({}));
   const ordem = String(c.data?.id || new URL(request.url).searchParams.get('data.id') || '');
   if (/^ORD[A-Z0-9]{6,40}$/i.test(ordem)) {
-    const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao FROM pedidos WHERE pag_pedido = ?').bind(ordem).first();
-    if (p) await conferirPagamento(env, p);
+    const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao FROM pedidos WHERE pag_pedido IN (?1, ?2)').bind(ordem, ordem.toUpperCase()).first();
+    // a conferência segue depois da resposta: o Mercado Pago só precisa saber que o aviso chegou
+    if (p) ctx.waitUntil(conferirPagamento(env, ctx, p, { direto: true }).catch(err => console.error(JSON.stringify({ evento: 'webhook do Mercado Pago', pedido: p.id, erro: String(err.message || err) }))));
   }
   return json({ ok: true });
 }
@@ -997,10 +1108,11 @@ async function rotear(request, env, ctx) {
     const m = caminho.match(/^\/api\/foto\/([a-f0-9]{24})(?:\.(?:webp|jpg|png))?$/);
     if (m && (metodo === 'GET' || metodo === 'HEAD')) return foto(env, m[1]);
     if (caminho === '/api/pedidos' && metodo === 'POST') return criarPedido(request, env);
-    if (caminho === '/api/pagamentos' && metodo === 'POST') return criarPagamento(request, env);
-    const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})$/);
-    if (mp && metodo === 'GET') return situacaoDoPagamento(request, env, mp[1]);
-    if (caminho === '/api/mercadopago/webhook' && metodo === 'POST') return webhookMercadoPago(request, env);
+    if (caminho === '/api/pagamentos' && metodo === 'POST') return criarPagamento(request, env, ctx);
+    const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})(\/cancelar)?$/);
+    if (mp && !mp[2] && metodo === 'GET') return situacaoDoPagamento(request, env, ctx, mp[1]);
+    if (mp && mp[2] && metodo === 'POST') return cancelarPagamento(request, env, ctx, mp[1]);
+    if (caminho === '/api/mercadopago/webhook' && metodo === 'POST') return webhookMercadoPago(request, env, ctx);
     throw new Recusa(404, 'Não encontrado.');
   }
   if (caminho.startsWith('/painel/api/')) return painel(request, env, ctx, caminho.slice('/painel/api/'.length), metodo);
@@ -1009,6 +1121,11 @@ async function rotear(request, env, ctx) {
 }
 
 export default {
+  // Conferência agendada dos pagamentos (wrangler.jsonc > triggers)
+  async scheduled(controller, env, ctx) {
+    try { await conferenciaAgendada(env, ctx); }
+    catch (err) { console.error(JSON.stringify({ message: 'erro na conferência agendada', error: err instanceof Error ? err.message : String(err) })); }
+  },
   async fetch(request, env, ctx) {
     try {
       return await rotear(request, env, ctx);
