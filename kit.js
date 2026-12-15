@@ -1,7 +1,7 @@
 // Loja de kits de presente: vitrine + página do kit.
 // O cliente escolhe um kit pronto (foto e preço definidos no Painel dos kits), pode retirar ou incluir só o que
 // o cadastro do kit permite, escolhe a moagem dos cafés, escreve o cartão, escolhe a entrega e fecha pelo WhatsApp
-// ou paga no site, sem cadastro (Pix na loja; cartão no checkout da Pagar.me), quando LOJA.compraNoSite está ligado.
+// ou paga no site, sem cadastro (Pix na loja; cartão no Checkout Pro do Mercado Pago), quando LOJA.compraNoSite está ligado.
 // O catálogo vem do servidor dos kits (loja.js > api). A regra de preço é a de regras.js, a mesma do servidor.
 import { LOJA } from './loja.js';
 import { LUGARES, LUGAR } from './fotos-site.js';
@@ -19,7 +19,7 @@ const NOMES_PASSOS = ['Kit', 'Presente', 'Fechar'];
 const computador = () => matchMedia('(min-width: 1024px)').matches;
 // Em teste no próprio computador dá para apontar a loja para outro servidor (localStorage kits_api)
 // Pagar no site: ligado em loja.js. No computador de teste, ou na prévia (localStorage kits_previa_pagamento = '1'), liga só
-// neste navegador, para conferir antes de ligar para todos; o servidor está em modo teste até o PAGARME_MODO mudar.
+// neste navegador, para conferir antes de ligar para todos; o servidor está em modo teste até o PAGAMENTO_MODO mudar.
 // O link da prévia (?previa=pagamento) liga neste aparelho; ?previa=fim desliga.
 const COMPRA_NO_SITE = (() => {
   if (LOJA.compraNoSite) return true;
@@ -213,7 +213,7 @@ window.addEventListener('resize', () => { clearTimeout(esperaCorte); esperaCorte
 
 function renderFaq() {
   const fechar = COMPRA_NO_SITE
-    ? 'No site, sem cadastro: Pix na hora ou cartão de crédito na página segura da Pagar.me. Ou pelo WhatsApp: a mensagem sai pronta e a equipe combina a entrega e o pagamento.'
+    ? 'No site, sem cadastro: Pix na hora ou cartão de crédito na página segura do Mercado Pago. Ou pelo WhatsApp: a mensagem sai pronta e a equipe combina a entrega e o pagamento.'
     : 'Pelo WhatsApp: a mensagem sai pronta com o kit, a equipe confirma a entrega e combina o pagamento.';
   const perguntas = [
     ['Quando eu recebo o kit?', `Em ${LOJA.entrega.cidadeLocal}, você escolhe o dia e o período da entrega no pedido, de manhã (${janelaDe('manha')?.horas}) ou à tarde (${janelaDe('tarde')?.horas}). Também dá para retirar na Blooming. Para outras cidades, soma-se o prazo da transportadora. Com pressa, fale com a gente pelo WhatsApp e vemos o que dá para fazer.`],
@@ -751,10 +751,10 @@ qtdInput.addEventListener('focus', () => qtdInput.select());
 qtdInput.addEventListener('input', () => { qtdInput.value = qtdInput.value.replace(/\D/g, '').slice(0, 4); s.qtdKits = lerQtd(); renderTotais(); });
 qtdInput.addEventListener('blur', () => { s.qtdKits = lerQtd(); qtdInput.value = String(s.qtdKits); renderTotais(); guardarRascunho(); });
 
-// ---------------- Fechar: pagar no site (Pagar.me, Adriano 15/12/2026) ----------------
-// Sem cadastro. O servidor refaz o valor, grava o pedido e abre o pagamento na Pagar.me. Pix: o QR code aparece aqui.
-// Cartão: só no checkout da Pagar.me, numa janela por cima da loja (sem janela, vai e volta pela página dela); o número
-// do cartão nunca é digitado nesta página. "Pago" só depois que o servidor confere na Pagar.me.
+// ---------------- Fechar: pagar no site (Mercado Pago, Adriano 15/12/2026) ----------------
+// Sem cadastro. O servidor refaz o valor, grava o pedido e abre o pagamento no Mercado Pago. Pix: o QR code aparece aqui.
+// Cartão: só no Checkout Pro do Mercado Pago, numa janela por cima da loja (sem janela, vai e volta pela página dela); o número
+// do cartão nunca é digitado nesta página. "Pago" só depois que o servidor confere no Mercado Pago.
 const formSite = $('#formSite');
 const SS_PAGAMENTO = 'kits_pagamento';
 let pagamento = null, cicloPag = 0, janelaPag = null;
@@ -855,8 +855,8 @@ formSite.addEventListener('submit', async e => {
   janelaPag = null;
   if (metodo === 'cartao') {
     try {
-      janelaPag = window.open('', 'pagarme', 'popup,width=520,height=760');
-      if (janelaPag) janelaPag.document.write('<title>Pagamento</title><p style="font:16px system-ui,sans-serif;padding:28px;color:#555">Abrindo o pagamento seguro da Pagar.me…</p>');
+      janelaPag = window.open('', 'pagamento', 'popup,width=520,height=760');
+      if (janelaPag) janelaPag.document.write('<title>Pagamento</title><p style="font:16px system-ui,sans-serif;padding:28px;color:#555">Abrindo o pagamento seguro do Mercado Pago…</p>');
     } catch { janelaPag = null; }
   }
   const botao = $('#pagar');
@@ -881,7 +881,7 @@ formSite.addEventListener('submit', async e => {
   guardarPagamento();
   if (metodo === 'pix') mostrarPix();
   else if (janelaPag && !janelaPag.closed) { janelaPag.location.href = r.checkout; mostrarCartao(); }
-  else { location.href = r.checkout; return; }   // janela bloqueada: vai para a página da Pagar.me e volta em #pago/<id>
+  else { location.href = r.checkout; return; }   // janela bloqueada: vai para a página do Mercado Pago e volta em #pago/<id>
   acompanhar();
 });
 
@@ -904,7 +904,7 @@ $('#pixCopiar').addEventListener('click', async () => {
   $('#pixCopiar').textContent = 'Código copiado';
 });
 
-// Pergunta ao servidor (que confere na Pagar.me) até o pagamento ser confirmado
+// Pergunta ao servidor (que confere no Mercado Pago) até o pagamento ser confirmado
 async function conferirAgora() {
   if (!pagamento) return;
   try {
@@ -964,7 +964,7 @@ $$('[data-voltar-pagar]').forEach(b => b.addEventListener('click', () => {
 }));
 $$('[data-outro-kit]').forEach(b => b.addEventListener('click', recomecar));
 
-// Volta da página da Pagar.me (#pago/<pedido>) ou recarregou a página no meio do pagamento
+// Volta da página do Mercado Pago (#pago/<pedido>) ou recarregou a página no meio do pagamento
 function retomarPagamento() {
   const m = location.hash.match(/^#pago\/([a-f0-9-]{36})$/);
   try { pagamento = JSON.parse(sessionStorage.getItem(SS_PAGAMENTO) || 'null'); } catch { pagamento = null; }

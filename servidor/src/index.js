@@ -230,27 +230,28 @@ async function criarPedido(request, env) {
   return json({ ok: true, id, valorKit: v.valor, total: v.valor * qtdKits }, 201, cors(request, env));
 }
 
-// ---------------- Público: pagamento no site (Pagar.me, Adriano 15/12/2026) ----------------
-// Sem cadastro do cliente. Pix: o QR code aparece na loja. Cartão: só no checkout da Pagar.me (o número do cartão nunca
-// passa por aqui nem pela página da loja). O pedido vira "pago" só depois de conferido na API da Pagar.me: o webhook e a
-// loja apenas pedem a conferência. Chave secreta: segredo do Worker (PAGARME_SK em produção, PAGARME_SK_TESTE em teste),
-// escolhida por PAGARME_MODO (wrangler.jsonc). Em teste, o pedido entra no painel marcado como teste.
-const PAGARME_API = 'https://api.pagar.me/core/v5';
-const PIX_MINUTOS = 60;          // validade do QR code
-const CHECKOUT_MINUTOS = 60;     // validade do checkout do cartão
-const modoTeste = env => env.PAGARME_MODO !== 'producao';
+// ---------------- Público: pagamento no site (Mercado Pago, Adriano 15/12/2026) ----------------
+// Sem cadastro do cliente, na conta da empresa. API de Orders do Mercado Pago (https://www.mercadopago.com.br/developers).
+// Pix: Checkout Transparente, o QR code aparece na loja. Cartão: só no Checkout Pro, no ambiente do Mercado Pago (o número
+// do cartão nunca passa por aqui nem pela página da loja), à vista. O pedido vira "pago" só depois de conferido na API:
+// o webhook e a loja apenas pedem a conferência. Token: segredo do Worker (MP_ACCESS_TOKEN em produção,
+// MP_ACCESS_TOKEN_TESTE em teste), escolhido por PAGAMENTO_MODO (wrangler.jsonc). Em teste, o pedido entra como teste.
+const MP_API = 'https://api.mercadopago.com';
+const VALIDADE = 'PT1H';   // validade do Pix e do checkout do cartão
+const modoTeste = env => env.PAGAMENTO_MODO !== 'producao';
 
-async function pagarme(env, metodo, caminho, corpo) {
-  const chave = modoTeste(env) ? env.PAGARME_SK_TESTE : env.PAGARME_SK;
-  if (!chave) throw new Error('chave da Pagar.me não configurada');
-  const r = await fetch(`${env.PAGARME_API_TESTE_LOCAL && modoTeste(env) ? env.PAGARME_API_TESTE_LOCAL : PAGARME_API}${caminho}`, {
+async function mercadoPago(env, metodo, caminho, corpo, chave = null) {
+  const token = String((modoTeste(env) ? env.MP_ACCESS_TOKEN_TESTE : env.MP_ACCESS_TOKEN) || '').trim();
+  if (!token) throw new Error('token do Mercado Pago não configurado');
+  const r = await fetch(`${env.MP_API_TESTE_LOCAL && modoTeste(env) ? env.MP_API_TESTE_LOCAL : MP_API}${caminho}`, {
     method: metodo,
-    headers: { Authorization: `Basic ${btoa(`${chave}:`)}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json',
+      ...(chave ? { 'X-Idempotency-Key': chave } : {}) },
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
   const dados = await r.json().catch(() => ({}));
   if (!r.ok) {
-    console.error(JSON.stringify({ evento: 'erro na Pagar.me', status: r.status, caminho, mensagem: dados?.message, erros: dados?.errors }));
+    console.error(JSON.stringify({ evento: 'erro no Mercado Pago', status: r.status, caminho, mensagem: dados?.message, erros: dados?.errors || dados?.cause }));
     throw new Recusa(502, 'O pagamento não abriu agora. Tente de novo ou peça pelo WhatsApp.');
   }
   return dados;
@@ -320,43 +321,41 @@ function clienteDoPagamento(c, entrega) {
   return { nome, documento, email, telefone, endereco, empresa };
 }
 
-function corpoPagarme(env, id, metodo, kit, v, qtdKits, frete, cl) {
-  const total = v.valor * qtdKits + frete;
-  const endereco = cl.endereco && {
-    line_1: `${cl.endereco.numero}, ${cl.endereco.rua}, ${cl.endereco.bairro}`.slice(0, 256),
-    line_2: cl.endereco.complemento || undefined,
-    zip_code: cl.endereco.cep, city: cl.endereco.cidade, state: cl.endereco.uf, country: 'BR',
+const reais = centavos => (centavos / 100).toFixed(2);
+function corpoMercadoPago(env, id, metodo, kit, v, qtdKits, frete, cl) {
+  const total = reais(v.valor * qtdKits + frete);
+  const e = cl.endereco;
+  const pf = cl.documento.length !== 14;
+  const partes = cl.nome.split(/\s+/);
+  const payer = {
+    email: cl.email,
+    first_name: pf ? partes[0] : (cl.empresa?.razao || cl.nome).slice(0, 60),
+    ...(pf && partes.length > 1 ? { last_name: partes.slice(1).join(' ') } : {}),
+    identification: { type: pf ? 'CPF' : 'CNPJ', number: cl.documento },
   };
-  const pagamento = metodo === 'pix'
-    ? { payment_method: 'pix', amount: total, pix: { expires_in: PIX_MINUTOS * 60 } }
-    : {
-      payment_method: 'checkout', amount: total,
-      checkout: {
-        expires_in: CHECKOUT_MINUTOS,
-        accepted_payment_methods: ['credit_card'],
-        success_url: `${env.LOJA_URL}/#pago/${id}`,
-        skip_checkout_success_page: true,
-        customer_editable: false,
-        billing_address_editable: !endereco,
-        ...(endereco ? { billing_address: endereco } : {}),
-        credit_card: { capture: true, statement_descriptor: 'BLOOMINGCLUB', installments: [{ number: 1, total }] },
-      },
+  const endereco = { zip_code: e.cep, street_name: e.rua, street_number: e.numero, neighborhood: e.bairro, city: e.cidade, state: e.uf, ...(e.complemento ? { complement: e.complemento } : {}) };
+  const descricao = `Kit ${kit.nome}`.slice(0, 120);
+  if (metodo === 'pix') {
+    return {
+      type: 'online', processing_mode: 'automatic', external_reference: id, total_amount: total, description: descricao,
+      payer, shipment: { address: endereco },
+      transactions: { payments: [{ amount: total, payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: VALIDADE }] },
     };
+  }
   return {
-    code: id,
-    closed: true,
-    customer: {
-      name: cl.empresa?.razao || cl.nome, email: cl.email, document: cl.documento,
-      document_type: cl.documento.length === 14 ? 'CNPJ' : 'CPF', type: cl.documento.length === 14 ? 'company' : 'individual',
-      phones: { mobile_phone: { country_code: '55', area_code: cl.telefone.slice(0, 2), number: cl.telefone.slice(2) } },
-      ...(endereco ? { address: endereco } : {}),
-    },
+    type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', external_reference: id, total_amount: total,
+    description: descricao, expiration_time: VALIDADE,
+    payer: { ...payer, phone: { area_code: cl.telefone.slice(0, 2), number: cl.telefone.slice(2) },
+      address: { zip_code: e.cep, street_name: e.rua, street_number: e.numero, neighborhood: e.bairro, city: e.cidade, state: e.uf, ...(e.complemento ? { complement: e.complemento } : {}) } },
     items: [
-      { code: kit.id, description: `Kit ${kit.nome}`.slice(0, 256), amount: v.valor, quantity: qtdKits },
-      ...(frete ? [{ code: 'frete', description: 'Frete', amount: frete, quantity: 1 }] : []),
+      { title: descricao, quantity: qtdKits, unit_price: reais(v.valor), external_code: kit.id },
+      ...(frete ? [{ title: 'Frete', quantity: 1, unit_price: reais(frete), external_code: 'frete' }] : []),
     ],
-    payments: [pagamento],
-    metadata: { pedido: id, loja: 'kits' },
+    config: {
+      statement_descriptor: 'BLOOMINGCLUB',
+      online: { success_url: `${env.LOJA_URL}/#pago/${id}`, pending_url: `${env.LOJA_URL}/#pago/${id}`, failure_url: `${env.LOJA_URL}/#pago/${id}` },
+      payment_method: { max_installments: 1 },
+    },
   };
 }
 
@@ -374,47 +373,49 @@ async function criarPagamento(request, env) {
   const teste = modoTeste(env) || c.teste ? 1 : 0;
   const det = { ...detalhe, cliente: { email: cl.email, documento: cl.documento, endereco: cl.endereco, telefone: cl.telefone, ...(cl.empresa ? { empresa: cl.empresa } : {}) } };
   const total = v.valor * qtdKits + frete;
-  // grava antes de cobrar: se a Pagar.me cobrar e algo falhar depois, o pedido já está no painel
+  // grava antes de cobrar: se o Mercado Pago cobrar e algo falhar depois, o pedido já está no painel
   await env.DB.prepare(
     `INSERT INTO pedidos (id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, teste, pag_metodo, pag_situacao, frete)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aguardando', ?)`,
   ).bind(id, agora(), cl.nome, cl.telefone, kit.id, kit.nome, v.mudou ? 1 : 0, JSON.stringify(det), qtdKits, v.valor, teste, metodo, frete).run();
   let o;
   try {
-    o = await pagarme(env, 'POST', '/orders', corpoPagarme(env, id, metodo, kit, v, qtdKits, frete, cl));
+    o = await mercadoPago(env, 'POST', '/v1/orders', corpoMercadoPago(env, id, metodo, kit, v, qtdKits, frete, cl), id);
   } catch (err) {
     await env.DB.prepare(`UPDATE pedidos SET pag_situacao = 'falhou' WHERE id = ?`).bind(id).run();
     throw err;
   }
-  const situacao = situacaoPagarme(o.status);
+  const situacao = situacaoMP(o.status);
   if (situacao === 'falhou') {   // motivo da recusa, para conferir (sem dados do cliente)
-    const tr = o.charges?.[0]?.last_transaction || {};
-    console.error(JSON.stringify({ evento: 'pagamento recusado pela Pagar.me', metodo, status: tr.status, resposta: tr.gateway_response, antifraude: tr.antifraud_response?.status }));
+    const pg = o.transactions?.payments?.[0] || {};
+    console.error(JSON.stringify({ evento: 'pagamento recusado pelo Mercado Pago', metodo, status: o.status, detalhe: o.status_detail, pagamento: pg.status_detail }));
   }
   await env.DB.prepare('UPDATE pedidos SET pag_pedido = ?, pag_situacao = ?, pago_em = ? WHERE id = ?')
     .bind(String(o.id || ''), situacao, situacao === 'pago' ? agora() : null, id).run();
   const resposta = { ok: true, id, situacao, valorKit: v.valor, frete, total, teste: !!teste };
   if (situacao === 'falhou') return json({ ...resposta, erro: 'O pagamento não foi aceito. Tente de novo ou escolha outra forma.' }, 402, cors(request, env));
   if (metodo === 'pix') {
-    const tr = o.charges?.[0]?.last_transaction || {};
-    if (!tr.qr_code) throw new Recusa(502, 'O Pix não abriu agora. Tente de novo ou peça pelo WhatsApp.');
-    resposta.pix = { codigo: tr.qr_code, imagem: tr.qr_code_url || '', expira: tr.expires_at || '' };
+    const pm = o.transactions?.payments?.[0]?.payment_method || {};
+    if (!pm.qr_code) throw new Recusa(502, 'O Pix não abriu agora. Tente de novo ou peça pelo WhatsApp.');
+    resposta.pix = { codigo: pm.qr_code, imagem: pm.qr_code_base64 ? `data:image/png;base64,${pm.qr_code_base64}` : '' };
   } else {
-    const url = o.checkouts?.[0]?.payment_url;
+    const url = o.checkout_url;
     if (!url) throw new Recusa(502, 'O pagamento com cartão não abriu agora. Tente de novo ou pague com Pix.');
     resposta.checkout = url;
   }
   return json(resposta, 201, cors(request, env));
 }
 
-const situacaoPagarme = st => (st === 'paid' ? 'pago' : st === 'canceled' ? 'cancelado' : st === 'failed' ? 'falhou' : 'aguardando');
+// Situação da order no Mercado Pago: processed = pago; action_required/created/processing = esperando
+const situacaoMP = st => (st === 'processed' ? 'pago' : st === 'failed' ? 'falhou'
+  : ['canceled', 'cancelled', 'expired', 'refunded', 'charged_back'].includes(st) ? 'cancelado' : 'aguardando');
 
-// Confere na API da Pagar.me e grava a situação. Só consulta de novo depois de alguns segundos (a loja pergunta em ciclo).
+// Confere na API do Mercado Pago e grava a situação (a loja pergunta em ciclo; o webhook também pede).
 async function conferirPagamento(env, p) {
   if (!p.pag_pedido || p.pag_situacao === 'pago') return p.pag_situacao;
-  const o = await pagarme(env, 'GET', `/orders/${encodeURIComponent(p.pag_pedido)}`);
-  if (o.code && o.code !== p.id) throw new Error('pedido da Pagar.me de outro código');
-  const situacao = situacaoPagarme(o.status);
+  const o = await mercadoPago(env, 'GET', `/v1/orders/${encodeURIComponent(p.pag_pedido)}`);
+  if (o.external_reference && o.external_reference !== p.id) throw new Error('order do Mercado Pago de outro pedido');
+  const situacao = situacaoMP(o.status);
   if (situacao !== p.pag_situacao) {
     await env.DB.prepare('UPDATE pedidos SET pag_situacao = ?, pago_em = ? WHERE id = ?')
       .bind(situacao, situacao === 'pago' ? agora() : null, p.id).run();
@@ -498,12 +499,12 @@ async function situacaoDoPagamento(request, env, id) {
   return json({ id, situacao, metodo: p.pag_metodo, kit: p.kit_id, kitNome: p.kit_nome, qtd: p.qtd_kits, total: p.valor_kit * p.qtd_kits + p.frete }, 200, cors(request, env));
 }
 
-// Webhook da Pagar.me (cadastrado pelo Adriano no painel dela). Não confia no corpo: só pega o id do pedido e confere na API.
-async function webhookPagarme(request, env) {
+// Webhook do Mercado Pago (cadastrado pelo Adriano em Suas integrações, evento Order). Não confia no corpo: só pega o
+// id da order e confere na API.
+async function webhookMercadoPago(request, env) {
   const c = await lerJson(request, 200_000).catch(() => ({}));
-  const tipo = String(c.type || '');
-  const ordem = tipo.startsWith('order.') ? c.data?.id : c.data?.order?.id;
-  if (typeof ordem === 'string' && /^or_[A-Za-z0-9]{6,40}$/.test(ordem)) {
+  const ordem = String(c.data?.id || new URL(request.url).searchParams.get('data.id') || '');
+  if (/^ORD[A-Z0-9]{6,40}$/i.test(ordem)) {
     const p = await env.DB.prepare('SELECT id, pag_pedido, pag_situacao FROM pedidos WHERE pag_pedido = ?').bind(ordem).first();
     if (p) await conferirPagamento(env, p);
   }
@@ -999,7 +1000,7 @@ async function rotear(request, env, ctx) {
     if (caminho === '/api/pagamentos' && metodo === 'POST') return criarPagamento(request, env);
     const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})$/);
     if (mp && metodo === 'GET') return situacaoDoPagamento(request, env, mp[1]);
-    if (caminho === '/api/pagarme/webhook' && metodo === 'POST') return webhookPagarme(request, env);
+    if (caminho === '/api/mercadopago/webhook' && metodo === 'POST') return webhookMercadoPago(request, env);
     throw new Recusa(404, 'Não encontrado.');
   }
   if (caminho.startsWith('/painel/api/')) return painel(request, env, ctx, caminho.slice('/painel/api/'.length), metodo);

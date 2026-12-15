@@ -294,7 +294,7 @@
         <div class="fechar-caminhos">
           <div id="caminhoSite" class="caminho" hidden>
             <h2 class="bloco-titulo">Pagar no site</h2>
-            <p class="nota">Sem cadastro. Pix aqui mesmo ou cartão no ambiente seguro da Pagar.me.</p>
+            <p class="nota">Sem cadastro. Pix aqui mesmo ou cartão no ambiente seguro do Mercado Pago.</p>
             <form id="formSite" novalidate>
               <div class="duas">
                 <label class="campo">Nome completo <input name="nome" autocomplete="name" maxlength="80"></label>
@@ -328,7 +328,7 @@
               <p class="campo-rotulo" id="rotMetodo">Como pagar</p>
               <div class="metodos" role="radiogroup" aria-labelledby="rotMetodo">
                 <label class="opcao"><input type="radio" name="metodo" value="pix"><span class="opcao-corpo"><b>Pix</b><small>QR code aqui na loja. Confirma na hora.</small></span></label>
-                <label class="opcao"><input type="radio" name="metodo" value="cartao"><span class="opcao-corpo"><b>Cartão de crédito</b><small>Na página segura da Pagar.me, à vista.</small></span></label>
+                <label class="opcao"><input type="radio" name="metodo" value="cartao"><span class="opcao-corpo"><b>Cartão de crédito</b><small>Na página segura do Mercado Pago, à vista.</small></span></label>
               </div>
               <p id="erroSite" class="erro" role="alert"></p>
               <button id="pagar" class="pilula pilula-acento pilula-grande pilula-bloco" type="submit">Pagar</button>
@@ -379,8 +379,8 @@
       <section id="telaCartao" class="enviado" hidden>
         <div class="cartao-ok">
           <h1>Finalize no cartão</h1>
-          <p>O pagamento abriu numa janela segura da Pagar.me. Quando terminar, a confirmação aparece aqui.</p>
-          <a id="cartaoAbrir" class="pilula pilula-acento pilula-grande pilula-bloco" target="pagarme" rel="opener">Abrir o pagamento</a>
+          <p>O pagamento abriu numa janela segura do Mercado Pago. Quando terminar, a confirmação aparece aqui.</p>
+          <a id="cartaoAbrir" class="pilula pilula-acento pilula-grande pilula-bloco" target="pagamento" rel="opener">Abrir o pagamento</a>
           <p class="nota pix-espera">Aguardando o pagamento…</p>
           <button class="btn-texto" type="button" data-voltar-pagar>Voltar e trocar a forma de pagamento</button>
         </div>

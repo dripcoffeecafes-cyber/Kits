@@ -32,9 +32,9 @@
     "ERP_ORIGENS": "https://cafes.bloomingclub.com.br",
     // Projeto do Firebase do ERP: quem está logado nele e é membro ativo da equipe abre o painel dentro do ERP.
     "FIREBASE_PROJETO": "producao-blooming-app",
-    // Pagamento no site pela Pagar.me: "teste" usa o segredo PAGARME_SK_TESTE e marca o pedido como teste;
-    // "producao" usa PAGARME_SK. Os segredos o Adriano cadastra no Cloudflare (nunca aqui).
-    "PAGARME_MODO": "teste",
+    // Pagamento no site pelo Mercado Pago: "teste" usa o segredo MP_ACCESS_TOKEN_TESTE e marca o pedido como teste;
+    // "producao" usa MP_ACCESS_TOKEN. Os segredos o Adriano cadastra no Cloudflare (nunca aqui).
+    "PAGAMENTO_MODO": "teste",
     // Betalabs (nota fiscal): subdomínio da loja na API (https://<isto>.api.betalabs.net). Pedido pago no site vira cliente lá.
     // Acesso: segredos do Worker (BETALABS_TOKEN, ou BETALABS_CLIENT_ID/CLIENT_SECRET/USUARIO/SENHA). Vazio = não cadastra.
     "BETALABS_LOJA": "bloomingclub"

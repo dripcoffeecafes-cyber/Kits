@@ -548,7 +548,7 @@ body[data-etapa="enviado"] .barra { display: none; }
 #folhaOferta h2 { margin-bottom: 4px; }
 .oferta-sub { margin: 0 48px 14px 0; color: var(--tinta-2); font-size: 14.5px; line-height: 1.4; }
 
-/* Pagar no site (Pagar.me, 15/12/2026) */
+/* Pagar no site (Mercado Pago, 15/12/2026) */
 #formSite { display: grid; gap: 12px; }
 .endereco { border: 0; padding: 0; margin: 4px 0 0; display: grid; gap: 12px; min-width: 0; }
 .endereco[hidden] { display: none; }

@@ -2,7 +2,7 @@
 // Código oficial de cada um, direto aqui, porque o GTM do www não está nas contas do grupo e não aceita eventos novos.
 // Só mede no endereço público: no computador de teste e nas prévias, nada sai.
 // Eventos: PageView/page_view (toda visita), ViewContent/view_item (abriu um kit), Contact/generate_lead (pediu pelo WhatsApp)
-// e Purchase/purchase (pagou no site, depois da confirmação da Pagar.me; uma vez por pedido).
+// e Purchase/purchase (pagou no site, depois da confirmação do Mercado Pago; uma vez por pedido).
 (function () {
   var PIXEL = '37223558280621758';
   var GA4 = 'G-BEN4NNW1F8';

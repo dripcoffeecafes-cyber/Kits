@@ -9,8 +9,8 @@ export const LOJA = {
   // Loja aberta ao público desde 12/12 (Adriano). true = os pedidos entram no painel marcados como teste.
   emConstrucao: false,
 
-  // Pagar no site, sem cadastro (Pagar.me: Pix na loja, cartão no checkout dela; fase 2 de app/03, Adriano 15/12).
-  // Desligado = a loja fecha só pelo WhatsApp. O modo (teste ou produção) é o PAGARME_MODO do servidor.
+  // Pagar no site, sem cadastro (Mercado Pago: Pix na loja, cartão no Checkout Pro; fase 2 de app/03, Adriano 15/12).
+  // Desligado = a loja fecha só pelo WhatsApp. O modo (teste ou produção) é o PAGAMENTO_MODO do servidor.
   compraNoSite: false,
 
   // WhatsApp da equipe. Mudou o número: mudar também em grupo/00 e na base do atendente.

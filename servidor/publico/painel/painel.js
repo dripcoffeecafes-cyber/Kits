@@ -865,7 +865,7 @@ function renderPedidos() {
       <div><b>${esperando}</b><span>esperando atendimento</span></div>
     </div>${lista}`;
 }
-// Pago no site (Pagar.me): situação, forma, valores e os dados para a nota (a equipe emite à mão)
+// Pago no site (Mercado Pago): situação, forma, valores e os dados para a nota (a equipe emite à mão)
 const NOMES_PAG = { pago: ['pago', 'selo-pago'], aguardando: ['esperando o pagamento', ''], falhou: ['não pago', 'selo-falta'], cancelado: ['não pago', 'selo-falta'] };
 function seloPagamento(p) {
   if (!p.pag_metodo) return '';

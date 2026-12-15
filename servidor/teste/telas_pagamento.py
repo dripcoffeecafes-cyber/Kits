@@ -1,6 +1,6 @@
-"""Conferência das telas do pagamento no site (Pix e cartão) no navegador, contra o servidor local e a Pagar.me de mentira.
+"""Conferência das telas do pagamento no site (Pix e cartão) no navegador, contra o servidor local e o Mercado Pago de mentira.
 
-  1. o mesmo de pagamento.py (Pagar.me de mentira, servidor local) e python3 teste/semente.py
+  1. o mesmo de pagamento.py (Mercado Pago de mentira, servidor local) e python3 teste/semente.py
   2. na raiz do repositório: python3 -m http.server 8080 --bind 127.0.0.1
   3. python3 servidor/teste/telas_pagamento.py   (TELAS=pasta guarda as fotos das telas)
 """
@@ -65,9 +65,9 @@ with sync_playwright() as p:
     expect(pg.locator('#barra')).to_be_hidden()
     pg.screenshot(path=f'{TELAS}/p02-pix.png', full_page=True)
     oid = requests.get(f'{FALSO}/_ultimo').json()
-    pid = oid['corpo']['code']
+    pid = oid['corpo']['external_reference']
     r = requests.post(DB, json={'sql': 'SELECT pag_pedido FROM pedidos WHERE id = ?', 'params': [pid]}).json()
-    requests.get(f"{FALSO}/_marcar/{r['result'][0]['results']['rows'][0][0]}/paid")
+    requests.get(f"{FALSO}/_marcar/{r['result'][0]['results']['rows'][0][0]}/processed")
     expect(pg.locator('#telaPago')).to_be_visible(timeout=10000)
     expect(pg.locator('#pagoTexto')).to_contain_text(pid[:8].upper())
     pg.screenshot(path=f'{TELAS}/p03-pago.png', full_page=True)
@@ -76,9 +76,9 @@ with sync_playwright() as p:
     expect(pg.locator('#telaPix')).to_be_hidden()
     ctx.close()
 
-    # --- computador: Erechim, cartão (janela da Pagar.me)
+    # --- computador: Erechim, cartão (janela do Mercado Pago)
     ctx, pg = pagina(nav, {'tipo': 'local', 'dia': '', 'janela': 'manha', 'chegarAte': ''}, viewport={'width': 1366, 'height': 900})
-    ctx.route('https://exemplo.invalid/**', lambda rota: rota.fulfill(status=200, content_type='text/html', body='<h1>Checkout falso da Pagar.me</h1>'))
+    ctx.route('https://exemplo.invalid/**', lambda rota: rota.fulfill(status=200, content_type='text/html', body='<h1>Checkout falso do Mercado Pago</h1>'))
     pg.goto(LOJA + '/#kit/kit-pausa/2')
     pg.locator('#dias .dia').first.click()
     pg.locator('[data-avancar]').first.click() if pg.locator('[data-avancar]').first.is_visible() else None
@@ -101,7 +101,7 @@ with sync_playwright() as p:
     pg.goto(LOJA + '/#kit/kit-pausa/3'); pg.wait_for_timeout(600)
     expect(pg.locator('#caminhoSite')).to_be_hidden()
     expect(pg.locator('#formWhats')).to_be_visible()
-    # volta da Pagar.me (#pago/<id>) confere e mostra a confirmação
+    # volta do Mercado Pago (#pago/<id>) confere e mostra a confirmação
     pg.goto(LOJA + f'/#pago/{pid}'); pg.reload()
     expect(pg.locator('#telaPago')).to_be_visible(timeout=10000)
     ctx.close(); nav.close()
