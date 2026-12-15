@@ -564,3 +564,6 @@ body[data-etapa="enviado"] .barra { display: none; }
 .pix-espera::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--acento); margin-right: 8px; vertical-align: middle; animation: piscar 1.2s ease-in-out infinite; }
 @keyframes piscar { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .pix-espera::before { animation: none; } }
+
+.marcar { display: flex; gap: 10px; align-items: center; font-size: 14.5px; color: var(--tinta-2); }
+.marcar input { width: 18px; height: 18px; accent-color: var(--acento); margin: 0; }

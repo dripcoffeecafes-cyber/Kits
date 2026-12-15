@@ -770,8 +770,9 @@ function mostrarTela(sel) {
 function atualizarSite() {
   const pode = COMPRA_NO_SITE && freteDaEntrega(s.entrega.tipo) != null;
   $('#caminhoSite').hidden = !pode;
-  const comEndereco = s.entrega.tipo === 'local' || s.entrega.tipo === 'envio';
-  $('#enderecoSite').hidden = !comEndereco;
+  // O endereço vai sempre: é o da entrega e o da nota fiscal (na retirada, só o da nota)
+  $('#enderecoSite').hidden = false;
+  $('#tituloEndereco').textContent = s.entrega.tipo === 'retirar' ? 'Endereço para a nota fiscal' : 'Endereço de entrega';
   if (s.entrega.tipo === 'local') {
     if (!formSite.cidade.value.trim()) formSite.cidade.value = LOJA.entrega.cidadeLocal;
     if (!formSite.uf.value.trim()) formSite.uf.value = 'RS';
@@ -789,6 +790,11 @@ function mascara(campo, formatar) {
   });
 }
 mascara('documento', formatarDocumento);
+// CNPJ: pede razão social e inscrição estadual (a nota é emitida na Betalabs)
+const ehEmpresa = () => formSite.documento.value.replace(/\D/g, '').length === 14;
+formSite.documento.addEventListener('input', () => { $('#empresaSite').hidden = !ehEmpresa(); });
+formSite.semIe.addEventListener('change', () => { formSite.ie.disabled = formSite.semIe.checked; if (formSite.semIe.checked) formSite.ie.value = ''; });
+mascara('ie', v => v.replace(/[^\d.\-/]/g, '').slice(0, 20));
 mascara('telefone', v => formatarTelefone(v));
 mascara('cep', v => { const d = v.replace(/\D/g, '').slice(0, 8); return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d; });
 mascara('uf', v => v.replace(/[^a-z]/gi, '').slice(0, 2).toUpperCase());
@@ -831,14 +837,17 @@ formSite.addEventListener('submit', async e => {
   const f = formSite;
   const falta = (campo, msg) => { erro.textContent = msg; campo?.focus(); };
   const endereco = $('#enderecoSite').hidden ? null : Object.fromEntries(['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'].map(c => [c, f[c].value.trim()]));
-  const cliente = { nome: f.nome.value.trim(), documento: f.documento.value, email: f.email.value.trim(), telefone: f.telefone.value, endereco };
+  const cliente = { nome: f.nome.value.trim(), documento: f.documento.value, email: f.email.value.trim(), telefone: f.telefone.value, endereco,
+    ...(ehEmpresa() ? { razao: f.razao.value.trim(), ie: f.ie.value, semIe: f.semIe.checked } : {}) };
   // conferência rápida aqui; o servidor confere tudo de novo
   if (cliente.nome.split(/\s+/).filter(Boolean).length < 2) return falta(f.nome, 'Digite o nome completo.');
   const doc = cliente.documento.replace(/\D/g, '');
   if (doc.length !== 11 && doc.length !== 14) return falta(f.documento, 'Digite o CPF (ou o CNPJ).');
+  if (ehEmpresa() && cliente.razao.length < 3) return falta(f.razao, 'Digite a razão social da empresa.');
+  if (ehEmpresa() && !cliente.semIe && cliente.ie.replace(/\D/g, '').length < 8) return falta(f.ie, 'Digite a inscrição estadual, ou marque que a empresa não tem.');
   if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(cliente.email)) return falta(f.email, 'Confira o e-mail.');
   if (cliente.telefone.replace(/\D/g, '').length < 10) return falta(f.telefone, 'Digite o WhatsApp com DDD.');
-  if (endereco) for (const c of ['cep', 'rua', 'numero', 'bairro', 'cidade', 'uf']) if (!endereco[c]) return falta(f[c], 'Complete o endereço de entrega.');
+  if (endereco) for (const c of ['cep', 'rua', 'numero', 'bairro', 'cidade', 'uf']) if (!endereco[c]) return falta(f[c], 'Complete o endereço.');
   const metodo = f.metodo.value;
   if (!metodo) return falta(f.querySelector('[name="metodo"]'), 'Escolha Pix ou cartão.');
 

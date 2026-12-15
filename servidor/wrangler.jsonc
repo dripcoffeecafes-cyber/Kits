@@ -34,7 +34,10 @@
     "FIREBASE_PROJETO": "producao-blooming-app",
     // Pagamento no site pela Pagar.me: "teste" usa o segredo PAGARME_SK_TESTE e marca o pedido como teste;
     // "producao" usa PAGARME_SK. Os segredos o Adriano cadastra no Cloudflare (nunca aqui).
-    "PAGARME_MODO": "teste"
+    "PAGARME_MODO": "teste",
+    // Betalabs (nota fiscal): subdomínio da loja na API (https://<isto>.api.betalabs.net). Pedido pago no site vira cliente lá.
+    // Acesso: segredos do Worker (BETALABS_TOKEN, ou BETALABS_CLIENT_ID/CLIENT_SECRET/USUARIO/SENHA). Vazio = não cadastra.
+    "BETALABS_LOJA": ""
   },
   "observability": {
     "enabled": true,

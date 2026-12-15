@@ -290,15 +290,16 @@ function clienteDoPagamento(c, entrega) {
   if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Recusa(400, 'Confira o e-mail.');
   const telefone = digitos(k.telefone, 11);
   if (telefone.length < 10) throw new Recusa(400, 'Digite o WhatsApp com DDD.');
+  // Endereço sempre: é o da entrega e o da nota fiscal (na retirada, só o da nota)
   let endereco = null;
-  if (entrega.tipo === 'local' || entrega.tipo === 'envio') {
+  {
     const e = k.endereco || {};
     endereco = {
       cep: digitos(e.cep, 8), rua: texto(e.rua, 120), numero: texto(e.numero, 20), complemento: texto(e.complemento, 60),
       bairro: texto(e.bairro, 60), cidade: texto(e.cidade, 60), uf: texto(e.uf, 2).toUpperCase(),
     };
     if (endereco.cep.length !== 8 || !endereco.rua || !endereco.numero || !endereco.bairro || !endereco.cidade || !UFS.includes(endereco.uf)) {
-      throw new Recusa(400, 'Confira o endereço de entrega.');
+      throw new Recusa(400, entrega.tipo === 'retirar' ? 'Confira o endereço para a nota fiscal.' : 'Confira o endereço de entrega.');
     }
     if (entrega.tipo === 'local' && !(cidadeIgual(endereco.cidade, 'Erechim') && endereco.uf === 'RS')) {
       throw new Recusa(400, 'A entrega agendada é só em Erechim. Para outra cidade, escolha "Enviar para outra cidade".');
@@ -307,7 +308,16 @@ function clienteDoPagamento(c, entrega) {
       throw new Recusa(400, 'Para Erechim, escolha a entrega em Erechim (sem frete).');
     }
   }
-  return { nome, documento, email, telefone, endereco };
+  // Empresa (CNPJ): razão social e inscrição estadual, ou a marca de que não tem (a nota sai como não contribuinte)
+  let empresa = null;
+  if (documento.length === 14) {
+    const razao = texto(k.razao, 120);
+    const ie = digitos(k.ie, 14), semIe = !!k.semIe;
+    if (razao.length < 3) throw new Recusa(400, 'Digite a razão social da empresa.');
+    if (!semIe && ie.length < 8) throw new Recusa(400, 'Digite a inscrição estadual, ou marque que a empresa não tem.');
+    empresa = { razao, ie: semIe ? '' : ie };
+  }
+  return { nome, documento, email, telefone, endereco, empresa };
 }
 
 function corpoPagarme(env, id, metodo, kit, v, qtdKits, frete, cl) {
@@ -336,7 +346,7 @@ function corpoPagarme(env, id, metodo, kit, v, qtdKits, frete, cl) {
     code: id,
     closed: true,
     customer: {
-      name: cl.nome, email: cl.email, document: cl.documento,
+      name: cl.empresa?.razao || cl.nome, email: cl.email, document: cl.documento,
       document_type: cl.documento.length === 14 ? 'CNPJ' : 'CPF', type: cl.documento.length === 14 ? 'company' : 'individual',
       phones: { mobile_phone: { country_code: '55', area_code: cl.telefone.slice(0, 2), number: cl.telefone.slice(2) } },
       ...(endereco ? { address: endereco } : {}),
@@ -362,7 +372,7 @@ async function criarPagamento(request, env) {
   const cl = clienteDoPagamento(c, entrega);
   const id = crypto.randomUUID();
   const teste = modoTeste(env) || c.teste ? 1 : 0;
-  const det = { ...detalhe, cliente: { email: cl.email, documento: cl.documento, endereco: cl.endereco } };
+  const det = { ...detalhe, cliente: { email: cl.email, documento: cl.documento, endereco: cl.endereco, telefone: cl.telefone, ...(cl.empresa ? { empresa: cl.empresa } : {}) } };
   const total = v.valor * qtdKits + frete;
   // grava antes de cobrar: se a Pagar.me cobrar e algo falhar depois, o pedido já está no painel
   await env.DB.prepare(
@@ -406,7 +416,74 @@ async function conferirPagamento(env, p) {
       .bind(situacao, situacao === 'pago' ? agora() : null, p.id).run();
     console.log(JSON.stringify({ evento: 'pagamento', pedido: p.id, situacao }));
   }
+  if (situacao === 'pago') await cadastrarNaBetalabs(env, p.id);
   return situacao;
+}
+
+// ---------------- Cliente na Betalabs, para a nota (Adriano, 15/12/2026) ----------------
+// Pedido pago no site: o cliente (com endereço e telefone) é criado na Betalabs, onde a equipe emite a nota.
+// Só isso: nada mais é criado nem mudado na Betalabs. API: https://api.betalabs.net/docs (v0.1.0).
+// Acesso: segredos do Worker (o Adriano cadastra): BETALABS_TOKEN, ou BETALABS_CLIENT_ID, BETALABS_CLIENT_SECRET,
+// BETALABS_USUARIO e BETALABS_SENHA (OAuth2). Loja: BETALABS_LOJA (subdomínio). Em modo teste, só com BETALABS_NO_TESTE = "sim".
+// Se falhar, o pedido fica com "conferir" no painel e a equipe cadastra à mão; o pagamento não é afetado.
+let tokenBetalabs = { ate: 0, valor: '' };
+async function acessoBetalabs(env, base) {
+  if (env.BETALABS_TOKEN) return env.BETALABS_TOKEN;
+  if (tokenBetalabs.ate > Date.now()) return tokenBetalabs.valor;
+  const r = await fetch(`${base}/oauth/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ grant_type: 'password', client_id: env.BETALABS_CLIENT_ID, client_secret: env.BETALABS_CLIENT_SECRET,
+      username: env.BETALABS_USUARIO, password: env.BETALABS_SENHA, scope: '' }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) throw new Error(`acesso à Betalabs recusado (HTTP ${r.status})`);
+  tokenBetalabs = { ate: Date.now() + Math.min(Number(d.expires_in) || 3600, 86400) * 1000 - 60e3, valor: d.access_token };
+  return d.access_token;
+}
+// A Betalabs aceita no nome só letras, apóstrofo, hífen e espaço
+const nomeBetalabs = t => String(t || '').replace(/&/g, ' e ').replace(/[^\p{L}'\- ]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+async function cadastrarNaBetalabs(env, id) {
+  const configurado = env.BETALABS_LOJA && (env.BETALABS_TOKEN || (env.BETALABS_CLIENT_ID && env.BETALABS_USUARIO && env.BETALABS_SENHA));
+  if (!configurado || (modoTeste(env) && env.BETALABS_NO_TESTE !== 'sim')) return;
+  // marca antes de enviar: a loja e o webhook podem chegar juntos, e o cliente só pode ser criado uma vez
+  const pega = await env.DB.prepare(`UPDATE pedidos SET betalabs_situacao = 'enviando' WHERE id = ? AND betalabs_situacao = '' AND pag_situacao = 'pago'`).bind(id).run();
+  if (!pega.meta?.changes) return;
+  const p = await env.DB.prepare('SELECT nome, contato, detalhe FROM pedidos WHERE id = ?').bind(id).first();
+  const c = JSON.parse(p.detalhe).cliente || {};
+  const base = modoTeste(env) && env.BETALABS_API_TESTE_LOCAL ? env.BETALABS_API_TESTE_LOCAL
+    : `https://${String(env.BETALABS_LOJA).replace(/[^a-z0-9-]/gi, '')}.api.betalabs.net`;
+  let situacao = 'cadastrado', clienteId = '';
+  try {
+    const token = await acessoBetalabs(env, base);
+    const chama = async (caminho, corpo) => {
+      const r = await fetch(`${base}${caminho}`, { method: 'POST', body: JSON.stringify(corpo),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const motivo = Object.values(d.errors || {}).flat().join(' ') || d.message || `HTTP ${r.status}`;
+        throw new Error(String(motivo).slice(0, 160));
+      }
+      return d.data || d;
+    };
+    const pj = String(c.documento).length === 14;
+    const partes = nomeBetalabs(p.nome).split(' ');
+    const cli = await chama('/api/clients', pj
+      ? { legal_personality: 1, name1: nomeBetalabs(c.empresa?.razao), document1: c.documento, document2: c.empresa?.ie || undefined,
+        icms_tax_payer_type: c.empresa?.ie ? 1 : 9, final_customer: 1, email: c.email }
+      : { legal_personality: 0, name1: partes[0], name2: partes.slice(1).join(' ') || undefined, document1: c.documento,
+        icms_tax_payer_type: 9, final_customer: 1, email: c.email });
+    clienteId = String(cli.id || '');
+    if (!clienteId) throw new Error('a Betalabs não devolveu o cliente');
+    const e = c.endereco;
+    if (e) await chama(`/api/clients/${clienteId}/addresses`, { zip_code: e.cep, address: e.rua, number: e.numero, complement: e.complemento || undefined,
+      neighborhood: e.bairro, city: e.cidade, state: e.uf, country: 'Brasil' });
+    const tel = String(c.telefone || p.contato).replace(/\D/g, '');
+    await chama(`/api/clients/${clienteId}/telephones`, { ddi: '+55', ddd: tel.slice(0, 2), number: tel.slice(2) });
+  } catch (err) {
+    situacao = `conferir: ${String(err.message || err).slice(0, 180)}`;
+    console.error(JSON.stringify({ evento: 'cliente na Betalabs', pedido: id, erro: situacao }));
+  }
+  await env.DB.prepare('UPDATE pedidos SET betalabs_cliente = ?, betalabs_situacao = ? WHERE id = ?').bind(clienteId, situacao, id).run();
 }
 
 async function situacaoDoPagamento(request, env, id) {
@@ -564,7 +641,7 @@ async function dadosDoPainel(request, env, aparelho) {
       `SELECT k.id, k.nome, k.texto, k.selo, k.adicional, k.foto, k.moagem, k.na_loja, f.largura, f.altura
          FROM kits k LEFT JOIN fotos f ON f.id = k.foto WHERE k.apagado_em IS NULL ORDER BY k.ordem, k.nome COLLATE NOCASE`),
     env.DB.prepare(`SELECT ki.kit_id, ki.produto_id, ki.tipo, ki.qtd, ki.retiravel FROM kit_itens ki JOIN kits k ON k.id = ki.kit_id WHERE k.apagado_em IS NULL ORDER BY ki.kit_id, ki.ordem`),
-    env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste, pag_metodo, pag_situacao, frete, pago_em FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
+    env.DB.prepare(`SELECT id, criado_em, nome, contato, kit_id, kit_nome, mudou, detalhe, qtd_kits, valor_kit, situacao, teste, pag_metodo, pag_situacao, frete, pago_em, betalabs_situacao FROM pedidos ORDER BY criado_em DESC LIMIT 300`),
     env.DB.prepare(`SELECT id, codigo, nome, navegador, situacao, criado_em, liberado_em, liberado_por, usado_em FROM aparelhos WHERE situacao != 'bloqueado' AND navegador != '${NAV_ERP}' ORDER BY criado_em`),
     env.DB.prepare(`SELECT chave, valor FROM ajustes`),
     env.DB.prepare(`SELECT produto_id FROM oferta ORDER BY ordem`),

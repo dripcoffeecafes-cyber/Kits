@@ -877,7 +877,8 @@ function dadosDoPagamento(p) {
   const c = p.detalhe.cliente || {}, e = c.endereco;
   const total = p.valor_kit * p.qtd_kits + (p.frete || 0);
   return `<p class="linha"><span>Pagamento: </span>${p.pag_metodo === 'pix' ? 'Pix' : 'Cartão de crédito, à vista'} · ${dinheiro(total)}${p.frete ? ` (com ${dinheiro(p.frete)} de frete)` : ', sem frete'}${p.pago_em ? ` · pago em ${dataHora(p.pago_em)}` : ''}</p>
-      <p class="linha"><span>Para a nota: </span>${esc(p.nome)} · ${c.documento?.length === 14 ? 'CNPJ' : 'CPF'} ${esc(formatarDoc(c.documento))} · ${esc(c.email || '')}</p>
+      <p class="linha"><span>Para a nota: </span>${esc(c.empresa?.razao || p.nome)} · ${c.documento?.length === 14 ? 'CNPJ' : 'CPF'} ${esc(formatarDoc(c.documento))}${c.empresa ? ` · IE ${esc(c.empresa.ie || 'não tem')}` : ''} · ${esc(c.email || '')}</p>
+      ${p.pag_situacao === 'pago' ? `<p class="linha"><span>Betalabs: </span>${p.betalabs_situacao === 'cadastrado' ? 'cliente cadastrado, pronto para a nota' : p.betalabs_situacao.startsWith('conferir') ? `<b>cadastrar à mão</b> (${esc(p.betalabs_situacao.slice(10))})` : 'ainda não cadastrado'}</p>` : ''}
       ${e ? `<p class="linha"><span>Endereço: </span>${esc(`${e.rua}, ${e.numero}${e.complemento ? `, ${e.complemento}` : ''} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')}`)}</p>` : ''}`;
 }
 $('#abaPedidos').addEventListener('click', async e => {

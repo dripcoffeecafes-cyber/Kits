@@ -304,8 +304,13 @@
                 <label class="campo">E-mail <input name="email" type="email" inputmode="email" autocomplete="email" maxlength="120"></label>
                 <label class="campo">WhatsApp <input name="telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(54) 99999-9999" maxlength="20"></label>
               </div>
+              <div id="empresaSite" class="endereco" hidden>
+                <label class="campo">Razão social <input name="razao" autocomplete="organization" maxlength="120"></label>
+                <label class="campo">Inscrição estadual <input name="ie" inputmode="numeric" maxlength="20"></label>
+                <label class="marcar"><input type="checkbox" name="semIe"> A empresa não tem inscrição estadual</label>
+              </div>
               <fieldset id="enderecoSite" class="endereco" hidden>
-                <legend class="campo-rotulo">Endereço de entrega</legend>
+                <legend class="campo-rotulo" id="tituloEndereco">Endereço de entrega</legend>
                 <div class="duas">
                   <label class="campo">CEP <input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="99700-000"></label>
                   <label class="campo">Número <input name="numero" autocomplete="address-line2" maxlength="20"></label>
