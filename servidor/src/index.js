@@ -4,7 +4,7 @@
 //   /painel/api/...   Painel dos kits: só aparelhos liberados
 //   /painel/          as telas do painel (arquivos de publico/, servidos pelo Cloudflare)
 // A regra de preço vem de regras.js, o mesmo arquivo que a loja usa.
-import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta, freteDaEntrega, CARTOES, modeloDoCartao } from '../../regras.js';
+import { precoDoKit, valorDoKit, itensFinais, itensRetirados, moagemValida, MOAGENS, MOAGEM_PADRAO, MAX_KITS, MAX_POR_ITEM, MAX_OFERTA, comOferta, freteDaEntrega, freteNoPagamento, CARTOES, modeloDoCartao } from '../../regras.js';
 import { LUGARES, LUGAR } from '../../fotos-site.js';
 
 const COOKIE = 'kits_aparelho';
@@ -388,8 +388,7 @@ async function criarPagamento(request, env, ctx) {
   const metodo = c.metodo === 'pix' ? 'pix' : c.metodo === 'cartao' ? 'cartao' : '';
   if (!metodo) throw new Recusa(400, 'Escolha Pix ou cartão.');
   const { kit, v, qtdKits, entrega, detalhe } = await montarPedido(request, env, c);
-  const frete = freteDaEntrega(entrega.tipo);
-  if (frete == null) throw new Recusa(400, 'Para combinar a entrega, peça pelo WhatsApp.');
+  const frete = freteNoPagamento(entrega.tipo);   // combinar: paga só os kits; a entrega a equipe acerta pelo WhatsApp
   if (entrega.tipo === 'local' && (!entrega.dia || !entrega.janela)) throw new Recusa(400, 'Escolha o dia e o horário da entrega.');
   const cl = clienteDoPagamento(c, entrega);
   const id = crypto.randomUUID();

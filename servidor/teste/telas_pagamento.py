@@ -180,14 +180,14 @@ with sync_playwright() as p:
     expect(pg.locator('#telaPago')).to_be_visible(timeout=15000)
     ctx.close()
 
-    # --- combinar a entrega esconde o pagamento no site; a volta no formato antigo (#pago/<pedido>) continua valendo
+    # --- combinar a entrega mantém Pix, cartão e WhatsApp (Adriano, 16/12); a volta no formato antigo (#pago/<pedido>) continua valendo
     ctx, pg = pagina(nav, {'tipo': 'combinar', 'dia': '', 'janela': '', 'chegarAte': ''}, viewport={'width': 390, 'height': 844}, is_mobile=True)
     pg.goto(LOJA + '/#kit/kit-pausa/3'); pg.wait_for_timeout(600)
-    expect(pg.locator('#caminhoSite')).to_be_hidden()
-    expect(pg.locator('#formas')).to_be_hidden()
-    expect(pg.locator('#formWhats')).to_be_visible()
-    expect(pg.locator('#formWhats .so-sozinho').first).to_be_visible()
-    pg.screenshot(path=f'{TELAS}/p07-so-whatsapp.png', full_page=True)
+    expect(pg.locator('#formas')).to_be_visible()
+    expect(pg.locator('#formas [data-forma="pix"]')).to_be_visible()
+    expect(pg.locator('#formas [data-forma="cartao"]')).to_be_visible()
+    expect(pg.locator('#formas [data-forma="whats"]')).to_be_visible()
+    pg.screenshot(path=f'{TELAS}/p07-combinar-com-pagamento.png', full_page=True)
     pg.goto(LOJA + f'/#pago/{pid}'); pg.reload()
     expect(pg.locator('#telaPago')).to_be_visible(timeout=10000)
     ctx.close(); nav.close()

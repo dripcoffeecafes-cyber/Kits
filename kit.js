@@ -380,7 +380,7 @@ function renderTotais() {
     ${linhasValores(t)}
     ${frete ? `<div class="valor-linha"><span>Frete</span><strong>${dinheiro(frete)}</strong></div>` : ''}
     ${t.n > 1 || frete ? `<div class="valor-linha valor-geral"><span>Total${t.n > 1 ? ` (${t.n} kits)` : ''}</span><strong>${dinheiro(t.total + (frete || 0))}</strong></div>` : ''}
-    ${frete == null ? `<p class="nota">A entrega a gente combina pelo WhatsApp.${muitos}</p>` : frete === 0 ? `<p class="nota">Sem frete.${muitos}</p>` : muitos ? `<p class="nota">${muitos.trim()}</p>` : ''}` : '';
+    ${frete == null ? `<p class="nota">A entrega a gente combina com você pelo WhatsApp, mesmo pagando no site.${muitos}</p>` : frete === 0 ? `<p class="nota">Sem frete.${muitos}</p>` : muitos ? `<p class="nota">${muitos.trim()}</p>` : ''}` : '';
 }
 
 // ---------------- Resumo: painel ao lado (computador) e barra (celular) ----------------
@@ -765,7 +765,7 @@ function mostrarTela(sel) {
 }
 // Formas de fechar (Adriano, 15/12/2026): só as opções Pix, cartão e WhatsApp; os campos abrem logo embaixo da opção
 // tocada e fecham ao tocar nela de novo. Uma aberta por vez; Pix e cartão usam o mesmo formulário (o que foi digitado fica).
-// O pagamento no site aparece só quando a entrega tem valor fechado (regras.js > freteDaEntrega); senão, só o WhatsApp.
+// O pagamento no site vale para qualquer entrega: em "combinar", paga os kits e a equipe acerta a entrega pelo WhatsApp.
 function abrirForma(forma) {
   const formas = $('#formas'), site = $('#caminhoSite'), whats = $('#formWhats');
   formas.dataset.aberta = forma;
@@ -786,7 +786,7 @@ $('#formas').addEventListener('click', e => {
   if (b) abrirForma(b.dataset.forma === $('#formas').dataset.aberta ? '' : b.dataset.forma);
 });
 function atualizarSite() {
-  const pode = COMPRA_NO_SITE && freteDaEntrega(s.entrega.tipo) != null;
+  const pode = COMPRA_NO_SITE;
   const formas = $('#formas');
   $('#rotFormas').hidden = !pode;
   formas.hidden = !pode;

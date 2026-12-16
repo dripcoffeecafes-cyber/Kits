@@ -67,7 +67,8 @@ def paga(c):
 
 # --- validações
 confere(paga(corpo(metodo='boleto')).status_code == 400, 'só Pix ou cartão')
-confere(paga(corpo(entrega={'tipo': 'combinar'})).status_code == 400, 'combinar só pelo WhatsApp')
+r = paga(corpo(entrega={'tipo': 'combinar'}))
+confere(r.status_code == 200 and r.json()['frete'] == 0, 'combinar a entrega também paga no site, sem frete')
 confere(paga(corpo(cliente={**CLIENTE, 'documento': '111.111.111-11', 'endereco': END_POA})).status_code == 400, 'CPF inválido')
 confere(paga(corpo(cliente={**CLIENTE, 'nome': 'Maria', 'endereco': END_POA})).status_code == 400, 'nome completo')
 confere(paga(corpo(cliente={**CLIENTE, 'email': 'maria@', 'endereco': END_POA})).status_code == 400, 'e-mail')

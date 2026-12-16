@@ -110,9 +110,11 @@ export const MOAGEM_PADRAO = 'Moagem Média (Coado, Filtro)';
 export const moagemValida = m => MOAGENS.some(x => x.nome === m);
 
 // Frete (Adriano, 15/12/2026): Erechim e retirada sem frete; outra cidade, R$ 30 fixos por pedido.
-// "combinar" não tem valor fechado: só fecha pelo WhatsApp. null = sem valor fechado.
+// "combinar" não tem valor fechado (null): a entrega a equipe combina pelo WhatsApp. Combinar a entrega não é combinar
+// o pagamento (Adriano, 16/12/2026): o cliente paga os kits no site, sem frete, e a equipe chama para acertar a entrega.
 export const FRETE = { local: 0, retirar: 0, envio: 3000 };
 export const freteDaEntrega = tipo => (Object.prototype.hasOwnProperty.call(FRETE, tipo) ? FRETE[tipo] : null);
+export const freteNoPagamento = tipo => freteDaEntrega(tipo) ?? 0;
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const dinheiro = centavos => brl.format((Number(centavos) || 0) / 100);
