@@ -1231,10 +1231,18 @@ function fecharOferta() {
   renderRevisao(); renderResumo();
 }
 const ofertaSemMoagem = () => ofertaDoKit().filter(o => o.moagem && s.escolha.extras[o.id] && !moagemValida(s.moagens[o.id]));
+// Dois botões fixos (Adriano, 17/12): "Adicionar e revisar" e "Não, obrigado"; nada troca de lugar ao tocar.
+// Um item só, sem moagem: o botão principal já inclui o item. Mais itens ou café: marca na lista e depois confirma.
+const ofertaSimples = lista => lista.length === 1 && !lista[0].moagem;
+function valorCom(id) {
+  const kit = kitDaConta();
+  return valorDoKit(kit, { itens: { ...s.escolha.itens }, extras: { ...s.escolha.extras, [id]: 1 } }).valor;
+}
 function renderOferta() {
   const t = totais();
   if (!t) return;
   const lista = ofertaDoKit();
+  const simples = ofertaSimples(lista);
   $('#ofertaKit').textContent = t.kit.nome;
   $('#ofertaTitulo').textContent = s.ofertaTextos.titulo || OFERTA_PADRAO.titulo;
   $('#ofertaSub').textContent = s.ofertaTextos.sub || OFERTA_PADRAO.sub;
@@ -1244,28 +1252,49 @@ function renderOferta() {
       ${miniatura(o.foto, o.nome, 'kl-foto oferta-foto')}
       <div class="kl-corpo">
         <span class="kl-nome">${esc(o.nome)}</span>
-        <small class="kl-nota">${dentro ? `Incluído no kit · + ${dinheiro(o.preco)}` : `+ ${dinheiro(o.preco)} por kit`}</small>
+        <small class="kl-nota">+ ${dinheiro(o.preco)} por kit</small>
         ${dentro && o.moagem ? `<div class="moagens" role="radiogroup" aria-label="Moagem de ${esc(o.nome)}">${MOAGENS.map(m => {
           const on = s.moagens[o.id] === m.nome;
           return `<button type="button" role="radio" class="moagem ${on ? 'on' : ''}" aria-checked="${on}" data-oferta-moagem="${esc(m.nome)}" data-oferta-produto="${esc(o.id)}" title="${esc(m.nome)}">${esc(m.curto)}</button>`;
         }).join('')}</div>` : ''}
       </div>
-      ${dentro ? `<button type="button" class="kl-botao" data-oferta="${esc(o.id)}" data-oferta-q="0">Tirar</button>`
-        : `<button type="button" class="kl-mais" data-oferta="${esc(o.id)}" data-oferta-q="1" aria-label="Incluir ${esc(o.nome)}">+</button>`}
+      ${simples ? '' : `<button type="button" class="kl-botao oferta-marca ${dentro ? 'on' : ''}" role="checkbox" aria-checked="${dentro}" data-oferta="${esc(o.id)}" data-oferta-q="${dentro ? 0 : 1}">${dentro ? 'Adicionado ✓' : 'Adicionar'}</button>`}
     </li>`;
   }).join('');
-  $('#ofertaValores').innerHTML = `<div class="valor-linha valor-total"><span>Valor por kit</span><strong>${dinheiro(t.valor)}</strong></div>
-    ${t.n > 1 ? `<div class="valor-linha valor-geral"><span>Total (${t.n} kits)</span><strong>${dinheiro(t.total)}</strong></div>` : ''}`;
-  const incluiu = lista.some(o => s.escolha.extras[o.id]);
-  const falta = ofertaSemMoagem().length;
   const b = $('#ofertaSeguir');
-  b.hidden = !incluiu;
-  b.classList.toggle('esperando', falta > 0);
-  b.textContent = falta ? 'Escolha a moagem do café' : 'Incluir e revisar o pedido';
-  $('#ofertaNao').hidden = incluiu;
+  let nota = '';
+  if (simples) {
+    const o = lista[0];
+    b.classList.remove('esperando');
+    b.textContent = `Adicionar e revisar · + ${dinheiro(o.preco)}`;
+    nota = `Com ${o.nome.replace(/\s*\(.*\)\s*$/, '')}: ${dinheiro(valorCom(o.id))} por kit`;
+    $('#ofertaValores').innerHTML = `<div class="valor-linha valor-total"><span>Valor por kit</span><strong>${dinheiro(t.valor)}</strong></div>`;
+  } else {
+    const marcados = lista.filter(o => s.escolha.extras[o.id]);
+    const falta = ofertaSemMoagem().length;
+    const soma = marcados.reduce((x, o) => x + o.preco, 0);
+    b.classList.toggle('esperando', !marcados.length || falta > 0);
+    b.textContent = !marcados.length ? 'Marque o que quer incluir'
+      : falta ? 'Escolha a moagem do café'
+      : `Adicionar ${marcados.length === 1 ? '1 item' : marcados.length + ' itens'} e revisar · + ${dinheiro(soma)}`;
+    $('#ofertaValores').innerHTML = `<div class="valor-linha valor-total"><span>Valor por kit</span><strong>${dinheiro(t.valor)}</strong></div>
+      ${t.n > 1 ? `<div class="valor-linha valor-geral"><span>Total (${t.n} kits)</span><strong>${dinheiro(t.total)}</strong></div>` : ''}`;
+  }
+  b.hidden = false;
+  $('#ofertaNota').textContent = nota;
+  $('#ofertaNota').hidden = !nota;
+  $('#ofertaNao').hidden = false;
+}
+// "Não, obrigado", o × e o Esc: tira o que foi marcado na janela e segue para a revisão
+function recusarOferta() {
+  const extras = { ...s.escolha.extras };
+  listaOferta.forEach(id => delete extras[id]);
+  s.escolha = { itens: { ...s.escolha.itens }, extras };
+  guardarRascunho();
+  fecharOferta(); irPara(destinoOferta);
 }
 $('#folhaOferta').addEventListener('click', e => {
-  if (e.target === e.currentTarget || e.target.closest('[data-oferta-fechar]')) { fecharOferta(); return; }
+  if (e.target === e.currentTarget || e.target.closest('[data-oferta-fechar]')) { recusarOferta(); return; }
   const b = e.target.closest('[data-oferta]');
   if (b) {
     const id = b.dataset.oferta, q = Number(b.dataset.ofertaQ);
@@ -1282,11 +1311,18 @@ $('#folhaOferta').addEventListener('click', e => {
     guardarRascunho(); renderOferta();
   }
 });
-$('#folhaOferta').addEventListener('cancel', e => { e.preventDefault(); fecharOferta(); });   // Esc
-$('#ofertaNao').addEventListener('click', () => { fecharOferta(); irPara(destinoOferta); });
+$('#folhaOferta').addEventListener('cancel', e => { e.preventDefault(); recusarOferta(); });   // Esc
+$('#ofertaNao').addEventListener('click', recusarOferta);
 $('#ofertaSeguir').addEventListener('click', () => {
-  const falta = ofertaSemMoagem()[0];
-  if (falta) { $(`#ofertaItens [data-oferta-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
+  const lista = ofertaDoKit();
+  if (ofertaSimples(lista)) {
+    s.escolha = { itens: { ...s.escolha.itens }, extras: { ...s.escolha.extras, [lista[0].id]: 1 } };
+    guardarRascunho();
+  } else {
+    if (!lista.some(o => s.escolha.extras[o.id])) { $('#ofertaItens [data-oferta]')?.focus(); return; }
+    const falta = ofertaSemMoagem()[0];
+    if (falta) { $(`#ofertaItens [data-oferta-produto="${CSS.escape(falta.id)}"]`)?.focus(); return; }
+  }
   fecharOferta(); irPara(destinoOferta);
 });
 

@@ -570,6 +570,9 @@ body[data-etapa="enviado"] .barra { display: none; }
 .oferta-lista .moagens { margin-top: 6px; }
 .oferta-valores { margin: 0 0 12px; }
 #folhaOferta h2 { margin-bottom: 4px; }
+#ofertaNao { margin-top: 8px; }
+.oferta-nota { margin: 6px 0 10px; text-align: center; color: var(--tinta-2); font-size: 13.5px; }
+.oferta-marca.on { background: var(--acento-claro); border-color: var(--acento); color: var(--acento-escuro); font-weight: 600; }
 .oferta-sub { margin: 0 48px 14px 0; color: var(--tinta-2); font-size: 14.5px; line-height: 1.4; }
 
 /* Pagar no site (Mercado Pago, 15/12/2026) */
