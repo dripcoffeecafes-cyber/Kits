@@ -155,9 +155,11 @@ function renderTudo() {
   $('#nAparelhos').hidden = !pend; $('#nAparelhos').textContent = pend;
 }
 const TITULOS = { kits: 'Kits', produtos: 'Produtos', pedidos: 'Pedidos', site: 'Fotos do site', ajustes: 'Ajustes' };
+const SUBTITULOS = { kits: 'Os kits de presente que a loja mostra', produtos: 'O que entra nos kits, com preço e custo', pedidos: 'O que chegou pela loja', site: 'As fotos da página da loja', ajustes: 'Acesso, margem e opções da loja' };
 function irPara(aba) {
   E.aba = aba;
   $('#titulo').textContent = TITULOS[aba];
+  $('#tituloSub').textContent = SUBTITULOS[aba];
   for (const a of Object.keys(TITULOS)) $(`#aba${a[0].toUpperCase()}${a.slice(1)}`).hidden = a !== aba;
   $$('.abas button').forEach(b => { const on = b.dataset.aba === aba; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
@@ -227,7 +229,16 @@ function renderKits() {
       </span>
     </li>`; }).join('')}</ul>`
     : '<div class="vazio"><b>Nenhum kit ainda</b>Cadastre o primeiro kit: foto principal, preço e o que vem nele.</div>';
-  $('#abaKits').innerHTML = `
+  const naLoja = kits.filter(k => k.naLoja && !faltaNoKit(k).length).length;
+  const comFalta = kits.filter(k => faltaNoKit(k).length).length;
+  const desligados = kits.length - naLoja - comFalta;
+  const hero = kits.length ? `
+    <div class="hero">
+      <div class="hero-rot">Kits na loja agora</div>
+      <div class="hero-v">${naLoja} <small class="hero-de">de ${kits.length}</small></div>
+      <div class="hero-sub">${[comFalta ? `${comFalta} ${comFalta === 1 ? 'precisa' : 'precisam'} de ajuste para entrar` : '', desligados ? `${desligados} ${desligados === 1 ? 'desligado' : 'desligados'}` : ''].filter(Boolean).join(' · ') || 'Todos os kits estão na loja'}</div>
+    </div>` : '';
+  $('#abaKits').innerHTML = `${hero}
     <div class="lista-topo kits-topo">
       <p class="muted">A loja mostra os kits ligados, com foto e preço, nesta ordem.</p>
       <span class="botoes-linha"><button type="button" class="btn" data-acao="orcamento">Orçamento</button><button type="button" class="btn" data-acao="catalogo">Catálogo PDF</button><button type="button" class="btn btn-cheio" data-acao="novo-kit">+ Kit</button></span>
@@ -841,7 +852,7 @@ function renderPedidos() {
   const pedidos = todos.filter(p => !semPagar(p)), tentativas = todos.filter(semPagar);
   const item = p => {
     const d = p.detalhe;
-    return `<li class="pedido ${p.situacao === 'atendido' ? 'atendido' : ''}" data-id="${esc(p.id)}">
+    return `<li class="pedido ${p.situacao === 'atendido' ? 'atendido' : p.situacao === 'novo' && conta(p) ? 'novo' : ''}" data-id="${esc(p.id)}">
       <div class="pedido-topo"><b>${esc(p.nome)}</b><time datetime="${esc(p.criado_em)}">${dataHora(p.criado_em)}</time></div>
       <p class="pedido-kit">${p.qtd_kits}× ${esc(p.kit_nome)}${p.mudou ? ' <span class="selo selo-falta">com mudanças</span>' : ''}${p.teste ? ' <span class="selo">teste</span>' : ''}${p.situacao === 'novo' && conta(p) ? ' <span class="selo selo-novo">novo</span>' : ''}${seloPagamento(p)}
         <span class="preco">${dinheiro(p.valor_kit * p.qtd_kits)}</span></p>
@@ -862,16 +873,23 @@ function renderPedidos() {
       </div>
     </li>`; };
   const aberto = $('#abaPedidos .tentativas')?.open ? ' open' : '';
-  const lista = (pedidos.length ? `<ul class="pedidos">${pedidos.map(item).join('')}</ul>`
+  const abertos = pedidos.filter(p => p.situacao !== 'atendido'), feitos = pedidos.filter(p => p.situacao === 'atendido');
+  const lista = (pedidos.length ? (abertos.length ? `<h2 class="grupo">Para atender</h2><ul class="pedidos">${abertos.map(item).join('')}</ul>` : '')
+      + (feitos.length ? `<h2 class="grupo">Já atendidos</h2><ul class="pedidos">${feitos.map(item).join('')}</ul>` : '')
     : '<div class="vazio"><b>Nenhum pedido ainda</b>Os pedidos fechados na loja aparecem aqui, além da mensagem que chega no WhatsApp.</div>')
     + (tentativas.length ? `<details class="tentativas"${aberto}><summary>Não concluíram o pagamento no site (${tentativas.length})</summary>
       <p class="muted">Abriram o Pix ou o cartão e não pagaram. Dá para chamar no WhatsApp e ajudar a fechar.</p>
       <ul class="pedidos">${tentativas.map(item).join('')}</ul></details>` : '');
+  const nomeMes = new Date().toLocaleDateString('pt-BR', { month: 'long' });
   $('#abaPedidos').innerHTML = `
-    <div class="resumo">
-      <div><b>${doMes.length}</b><span>pedidos neste mês</span></div>
-      <div><b>${dinheiro(valor)}</b><span>em kits, sem frete</span></div>
-      <div><b>${esperando}</b><span>esperando atendimento</span></div>
+    <div class="hero">
+      <div class="hero-rot">Pedidos esperando atendimento</div>
+      <div class="hero-v ${esperando ? 'pede' : 'certo'}">${esperando ? esperando : '✓ Nenhum'}</div>
+      <div class="hero-sub">${esperando ? 'Chame no WhatsApp e marque como atendido' : 'Todos os pedidos pagos já foram atendidos'}</div>
+    </div>
+    <div class="apoio dois">
+      <div><span>Pedidos em ${nomeMes}</span><b>${doMes.length}</b></div>
+      <div><span>Em kits em ${nomeMes}, sem frete</span><b>${dinheiro(valor)}</b></div>
     </div>${lista}`;
 }
 // Pago no site (Mercado Pago): situação, forma, valores e os dados para a nota (a equipe emite na Betalabs)

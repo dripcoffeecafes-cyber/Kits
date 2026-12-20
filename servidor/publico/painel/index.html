@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Painel dos kits · Blooming Club</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#1D1D1B">
+  <meta name="theme-color" content="#F4F4F2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icone-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icone-180.png">
@@ -50,7 +51,10 @@
   <!-- Painel -->
   <div id="app" hidden>
     <header class="topo">
-      <h1 id="titulo">Kits</h1>
+      <div class="topo-titulo">
+        <h1 id="titulo">Kits</h1>
+        <p class="topo-sub" id="tituloSub">Os kits de presente que a loja mostra</p>
+      </div>
       <a id="verLoja" class="topo-link" target="_blank" rel="noopener">Ver a loja</a>
     </header>
 
@@ -63,6 +67,7 @@
     </main>
 
     <nav class="abas" aria-label="Áreas do painel">
+      <div class="marca-menu" aria-hidden="true">Painel dos kits<small>Loja de presentes Blooming</small></div>
       <button type="button" data-aba="kits" class="on">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM2.5 5.5h19V9h-19zM12 5.5V20M12 5.5c-1.4-3-5-3-5-1s2.5 1 5 1Zm0 0c1.4-3 5-3 5-1s-2.5 1-5 1Z"/></svg>
         <span>Kits</span>
