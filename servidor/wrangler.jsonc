@@ -24,6 +24,8 @@
       "migrations_dir": "migracoes"
     }
   ],
+  // Cloudflare Images: só converte a foto do kit de WebP para JPG, para o catálogo da Meta (/api/foto/ID.jpg)
+  "images": { "binding": "IMAGES" },
   // Servidor do ERP (outro Worker da mesma conta, de outro projeto): só para conferir de quem é a sessão de quem abre o painel
   // pelo ERP. Nenhum dado de pedido, produto ou preço passa por aqui.
   "services": [{ "binding": "ERP", "service": "erp" }],

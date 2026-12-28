@@ -5,6 +5,7 @@ Roda contra o servidor local, nunca contra o que está no ar: apaga o banco de t
   2. pip install requests pillow && python3 teste/servidor.py
 """
 import io, json, sys, requests
+import xml.etree.ElementTree as ET
 from PIL import Image
 
 BASE = 'http://127.0.0.1:8787'
@@ -50,6 +51,7 @@ r = s.post(f'{BASE}/painel/api/fotos', data=foto((200, 120, 80), (900, 1200)), h
 r = s.post(f'{BASE}/painel/api/fotos', data=foto((90, 60, 40), (600, 600), 'JPEG'), headers={**H, 'X-Largura': '600', 'X-Altura': '600'}); foto_prod = r.json()['id']
 r = requests.get(f'{BASE}/api/foto/{foto_kit}'); confere(r.status_code == 200 and r.headers['Content-Type'] == 'image/webp' and 'immutable' in r.headers['Cache-Control'] and Image.open(io.BytesIO(r.content)).size == (900, 1200), 'foto volta inteira')
 r = requests.get(f'{BASE}/api/foto/{foto_prod}.jpg'); confere(r.headers['Content-Type'] == 'image/jpeg', 'jpg')
+r = requests.get(f'{BASE}/api/foto/{foto_kit}.jpg'); confere(r.headers['Content-Type'] == 'image/jpeg' and Image.open(io.BytesIO(r.content)).format == 'JPEG' and Image.open(io.BytesIO(r.content)).size == (900, 1200), 'foto WebP sai em JPG para a Meta')
 r = requests.get(f'{BASE}/api/foto/' + '0' * 24); confere(r.status_code == 404, 'foto que não existe')
 
 # --- produtos
@@ -88,6 +90,8 @@ confere('Access-Control-Allow-Origin' not in requests.get(f'{BASE}/api/catalogo'
 confere(c.json()['kits'] == [], 'kit com produto sem preço avulso não aparece')
 confere(produto('caixa', preco=1000).ok and produto('prensa', preco=8990).ok, 'preço avulso da caixa e da prensa')
 ks = requests.get(f'{BASE}/api/catalogo').json()['kits']; confere(len(ks) == 1 and ks[0]['id'] == kid, 'só o kit ligado, com foto e preço, aparece')
+r = requests.get(f'{BASE}/api/catalogo-meta.xml'); g = '{http://base.google.com/ns/1.0}'; im = ET.fromstring(r.content).findall('.//item')
+confere(len(im) == 1 and im[0].findtext(g + 'id') == kid and im[0].findtext(g + 'price') == f"{ks[0]['preco'] / 100:.2f} BRL" and im[0].findtext(g + 'image_link').endswith(f'{foto_kit}.jpg'), 'arquivo da Meta traz o kit com o preço da loja')
 k = ks[0]
 PRECO = 2000 + 1000 + 2 * 5990 + 2 * 4290 + 8990   # adicional + soma dos itens (qtd × avulso)
 confere(k['preco'] == PRECO and k['foto']['largura'] == 900 and k['foto']['altura'] == 1200, 'preço e foto do kit')

@@ -165,14 +165,46 @@ async function catalogo(request, env) {
   return json({ v: 1, kits, site, oferta }, 200, { ...cors(request, env), 'Cache-Control': 'public, max-age=30' });
 }
 
-async function foto(env, id) {
+// Arquivo de produtos que a Meta busca de hora em hora para o catálogo (WhatsApp, Instagram e Facebook). Sai do mesmo
+// cadastro da loja: mudou no painel, muda no catálogo. O id é o do kit, o mesmo content_ids do Pixel (medicao.js).
+const xml = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+async function catalogoMeta(request, env) {
+  const kits = await kitsPublicos(env, new URL(request.url).origin);
+  const itens = kits.map(k => {
+    const conteudo = k.itens.map(i => (i.qtd > 1 ? `${i.qtd}x ${i.nome}` : i.nome)).join(', ');
+    const campos = {
+      id: k.id, title: k.nome, description: texto(`${k.texto}\n\nO kit leva: ${conteudo}.`, 5000),
+      availability: 'in stock', condition: 'new', price: `${(k.preco / 100).toFixed(2)} BRL`,
+      link: `${env.LOJA_URL}/?utm_source=meta&utm_medium=catalogo#kit/${k.id}`, image_link: `${k.foto.url}.jpg`,
+      brand: 'Blooming Club', product_type: 'Kits de presente', custom_label_0: 'Kits',
+    };
+    return `<item>\n${Object.entries(campos).map(([c, v]) => `<g:${c}>${xml(v)}</g:${c}>`).join('\n')}\n</item>`;
+  });
+  const corpo = `<?xml version="1.0" encoding="UTF-8"?>\n<rss xmlns:g="http://base.google.com/ns/1.0" version="2.0">\n<channel>\n<title>Kits de presente Blooming</title>\n<link>${env.LOJA_URL}</link>\n<description>Kits de presente com café especial</description>\n${itens.join('\n')}\n</channel>\n</rss>\n`;
+  return new Response(corpo, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' } });
+}
+
+// Com .jpg no endereço, a foto sai em JPG: o painel guarda em WebP e o catálogo da Meta pede JPG ou PNG.
+// Se a conversão falhar, sai a original, sem ficar guardada em cache.
+async function foto(env, id, emJpg = false) {
   const f = await env.DB.prepare('SELECT tipo, dados FROM fotos WHERE id = ?').bind(id).first();
   if (!f) return new Response('Foto não encontrada.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  const bytes = f.dados instanceof ArrayBuffer ? f.dados : new Uint8Array(f.dados);
+  let bytes = f.dados instanceof ArrayBuffer ? f.dados : new Uint8Array(f.dados);
+  let tipo = f.tipo, falhou = false;
+  if (emJpg && tipo !== 'image/jpeg') {
+    try {
+      const r = (await env.IMAGES.input(new Blob([bytes]).stream()).output({ format: 'image/jpeg', quality: 88 })).response();
+      bytes = await r.arrayBuffer();
+      tipo = 'image/jpeg';
+    } catch (err) {
+      falhou = true;
+      console.error(JSON.stringify({ message: 'foto não virou JPG', error: err instanceof Error ? err.message : String(err), foto: id }));
+    }
+  }
   return new Response(bytes, {
     headers: {
-      'Content-Type': f.tipo,
-      'Cache-Control': 'public, max-age=31536000, immutable',   // o endereço muda quando a foto muda
+      'Content-Type': tipo,
+      'Cache-Control': falhou ? 'no-store' : 'public, max-age=31536000, immutable',   // o endereço muda quando a foto muda
       'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',
       'Cross-Origin-Resource-Policy': 'cross-origin',
@@ -1103,8 +1135,9 @@ async function rotear(request, env, ctx) {
       return new Response(null, { status: 204, headers: { ...cors(request, env), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
     }
     if (caminho === '/api/catalogo' && metodo === 'GET') return catalogo(request, env);
-    const m = caminho.match(/^\/api\/foto\/([a-f0-9]{24})(?:\.(?:webp|jpg|png))?$/);
-    if (m && (metodo === 'GET' || metodo === 'HEAD')) return foto(env, m[1]);
+    if (caminho === '/api/catalogo-meta.xml' && (metodo === 'GET' || metodo === 'HEAD')) return catalogoMeta(request, env);
+    const m = caminho.match(/^\/api\/foto\/([a-f0-9]{24})(?:\.(webp|jpg|png))?$/);
+    if (m && (metodo === 'GET' || metodo === 'HEAD')) return foto(env, m[1], m[2] === 'jpg');
     if (caminho === '/api/pedidos' && metodo === 'POST') return criarPedido(request, env);
     if (caminho === '/api/pagamentos' && metodo === 'POST') return criarPagamento(request, env, ctx);
     const mp = caminho.match(/^\/api\/pagamentos\/([a-f0-9-]{36})(\/cancelar)?$/);
