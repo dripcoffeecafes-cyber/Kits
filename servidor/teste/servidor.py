@@ -1,7 +1,7 @@
 """Conferência do servidor dos kits inteiro (acesso, fotos, produtos, kits, catálogo, pedidos, histórico).
 
 Roda contra o servidor local, nunca contra o que está no ar: apaga o banco de teste no começo.
-  1. cd servidor && npx wrangler d1 migrations apply kits --local && npx wrangler dev --port 8787 --ip 127.0.0.1
+  1. cd servidor && npx wrangler d1 migrations apply kits --local && npx wrangler dev -c wrangler.jsonc -c teste/erp_falso/wrangler.jsonc --port 8787 --ip 127.0.0.1
   2. pip install requests pillow && python3 teste/servidor.py
 """
 import io, json, sys, requests
@@ -178,16 +178,18 @@ confere(s.put(f'{BASE}/painel/api/produtos/{P["cafe"]}', json={'nome': 'Café Es
 confere(requests.get(f'{BASE}/api/foto/{f_larga}').status_code == 200, 'foto do site continua guardada')
 confere(s.delete(f'{BASE}/painel/api/site/capaLarga', headers=H).ok and requests.get(f'{BASE}/api/catalogo').json()['site'] == {}, 'volta à padrão')
 
-# --- painel dentro do ERP (login do Firebase): a sessão vai num cabeçalho, vale 12 h e não aparece em Ajustes
+# --- painel dentro do ERP (login do ERP; servidor de mentira em teste/erp_falso): a sessão vai num cabeçalho, vale 12 h e não aparece em Ajustes
 import hashlib
 ERP = 'https://cafes.bloomingclub.com.br'
 r = requests.options(f'{BASE}/api/erp/sessao', headers={'Origin': ERP, 'Access-Control-Request-Method': 'POST'})
 confere(r.status_code == 204 and r.headers.get('Access-Control-Allow-Origin') == ERP, 'ERP pode pedir a sessão')
 r = requests.options(f'{BASE}/api/erp/sessao', headers={'Origin': 'https://outro.site', 'Access-Control-Request-Method': 'POST'})
 confere('Access-Control-Allow-Origin' not in r.headers, 'outro site não pode pedir a sessão')
-r = requests.post(f'{BASE}/api/erp/sessao', json={'firebaseToken': 'a.b.c'}, headers={'Origin': ERP})
-confere(r.status_code == 403 and r.headers.get('Access-Control-Allow-Origin') == ERP, f'token do Firebase falso é recusado ({r.status_code})')
-r = requests.post(f'{BASE}/api/erp/sessao', json={}, headers={'Origin': ERP}); confere(r.status_code == 403, 'sem token é recusado')
+pede = lambda corpo: requests.post(f'{BASE}/api/erp/sessao', json=corpo, headers={'Origin': ERP})
+for corpo, caso in [({'erpSessao': 'c' * 64}, 'sessão desconhecida'), ({'erpSessao': 'b' * 64}, 'pessoa bloqueada'), ({'erpSessao': 'a.b.c'}, 'sessão malformada'), ({}, 'sem sessão')]:
+    r = pede(corpo); confere(r.status_code == 403 and r.headers.get('Access-Control-Allow-Origin') == ERP, f'{caso} é recusada ({r.status_code})')
+r = pede({'erpSessao': 'a' * 64}); confere(r.status_code == 201 and '/painel/#erp=' in r.json()['url'], f'pessoa ativa no ERP recebe o endereço do painel ({r.status_code} {r.text[:80]})')
+r = requests.get(f'{BASE}/painel/api/dados', headers={'X-Kits-Sessao': r.json()['url'].split('#erp=')[1]}); confere(r.status_code == 200, 'o endereço recebido abre o painel')
 def sessao_erp(idade_h):
     i, seg = hashlib.sha256(f'i{idade_h}'.encode()).hexdigest()[:24], hashlib.sha256(f's{idade_h}'.encode()).hexdigest()
     sql("INSERT INTO aparelhos (id, segredo, codigo, nome, navegador, situacao, criado_em) VALUES (?, ?, '', 'Sistema de gestão', 'ERP', 'liberado', strftime('%Y-%m-%dT%H:%M:%fZ','now', ?))",
