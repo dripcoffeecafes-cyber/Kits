@@ -32,7 +32,7 @@ let sessaoErp = '';
 try {
   const m = location.hash.match(/^#erp=([a-f0-9]{24}\.[a-f0-9]{64})$/);
   if (m) { sessaoErp = m[1]; sessionStorage.setItem('kits-erp', sessaoErp); history.replaceState(null, '', location.pathname); }
-  else if (window.parent !== window) sessaoErp = sessionStorage.getItem('kits-erp') || '';
+  else sessaoErp = sessionStorage.getItem('kits-erp') || '';
 } catch { /* sem armazenamento: vale só enquanto a página está aberta */ }
 const noErp = !!sessaoErp;
 const cabSessao = () => (sessaoErp ? { 'X-Kits-Sessao': sessaoErp } : {});
@@ -99,7 +99,7 @@ async function mostrarEntrada(sessao) {
   if (s.situacao === 'liberado') return abrirPainel();
   mostrarTela('telaEntrada');
   $('#erpVencido').hidden = !noErp;
-  if (noErp) { $('#formAcesso').hidden = true; $('#esperando').hidden = true; return; }
+  if (noErp) { try { sessionStorage.removeItem('kits-erp'); } catch { /* nada guardado */ } $('#formAcesso').hidden = true; $('#esperando').hidden = true; return; }
   $('#formAcesso').hidden = s.situacao === 'pendente';
   $('#esperando').hidden = s.situacao !== 'pendente';
   if (s.situacao === 'pendente') {

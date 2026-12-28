@@ -24,14 +24,15 @@
       "migrations_dir": "migracoes"
     }
   ],
+  // Servidor do ERP (outro Worker da mesma conta, de outro projeto): só para conferir de quem é a sessão de quem abre o painel
+  // pelo ERP. Nenhum dado de pedido, produto ou preço passa por aqui.
+  "services": [{ "binding": "ERP", "service": "erp" }],
   "vars": {
     // Endereço da loja: único site que pode ler o catálogo e mandar pedidos pelo navegador.
     "LOJA_URL": "https://kits.bloomingclub.com.br",
     // ERP de gestão (outro projeto): pode pedir a sessão do painel e abrir o painel num quadro. Mudou aqui, mude também
     // o frame-ancestors em publico/_headers.
     "ERP_ORIGENS": "https://cafes.bloomingclub.com.br",
-    // Projeto do Firebase do ERP: quem está logado nele e é membro ativo da equipe abre o painel dentro do ERP.
-    "FIREBASE_PROJETO": "producao-blooming-app",
     // Pagamento no site pelo Mercado Pago: "teste" usa o segredo MP_ACCESS_TOKEN_TESTE e marca o pedido como teste;
     // "producao" usa MP_ACCESS_TOKEN. Os segredos o Adriano cadastra no Cloudflare (nunca aqui).
     "PAGAMENTO_MODO": "producao",

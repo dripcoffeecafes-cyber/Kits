@@ -28,7 +28,7 @@ Loja independente, no ar em https://kits.bloomingclub.com.br. Não depende mais 
 
 ## Painel dentro do ERP de gestão (13/12/2026)
 - O ERP (cafes.bloomingclub.com.br, repositório controle-producao, de outro projeto) abre o painel num quadro (iframe), igual ao painel do endereço direto.
-- Como entra: o ERP manda `POST https://kits.cafes-a81.workers.dev/api/erp/sessao` com o corpo `{"firebaseToken": "<ID token do Firebase>"}` (no ERP: `await auth.currentUser.getIdToken()`), sem cabeçalho Authorization. O servidor confere o token (assinatura do Google, projeto `FIREBASE_PROJETO`, validade) e se a pessoa é membro ativo (`membros/{uid}.ativo`). Resposta 201: `{"url": ".../painel/#erp=<sessão>", "validadeHoras": 12}`; o ERP põe a `url` no `src` do iframe. Recusa: 403.
+- Como entra: o ERP manda `POST https://kits.cafes-a81.workers.dev/api/erp/sessao` com o corpo `{"erpSessao": "<sessão de quem está logado no ERP>"}`, sem cabeçalho Authorization. O servidor pergunta ao servidor do ERP (binding `ERP`, `POST /api/eu`) de quem é a sessão e se a pessoa está ativa na equipe; não guarda nem registra essa sessão. Resposta 201: `{"url": ".../painel/#erp=<sessão>", "validadeHoras": 12}`; o ERP abre essa `url` (em outra aba ou num quadro). Recusa: 403. O login antigo do Firebase saiu em 28/12/2026.
 - A sessão vale 12 h, vai em cada pedido no cabeçalho `X-Kits-Sessao` (num quadro de outro site o navegador não manda cookie) e fica na tabela aparelhos com navegador `ERP`, fora da lista de Ajustes. Vencida, o painel pede para abrir de novo pelo sistema.
 - Quem pode abrir num quadro e pedir sessão: `ERP_ORIGENS` (wrangler.jsonc) e o `frame-ancestors` de `servidor/publico/_headers`. Mudou um, mude o outro.
 - Mudança no painel é feita aqui; o ERP só abre o quadro.
